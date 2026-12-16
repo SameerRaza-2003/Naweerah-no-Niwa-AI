@@ -30,8 +30,8 @@ To retrain the tree: `pip install scikit-learn pandas`, then `python python/trai
 to the real pump, and ends by itself when the Arduino is plugged in.
 
 **Online version:** opened from anywhere but `localhost`, the website plays a pretend plant in the browser
-(`web/lib/pretend.ts`), because it cannot reach your Arduino. To publish: `cd web`, then `vercel --prod`.
-After retraining the tree or changing the rules, run `tools/export_web_data.py` and keep `pretend.ts` the same as Python.
+(`web/lib/pretend.ts`) until you press Connect Arduino (`web/lib/usb.ts`). To publish: `cd web`, then `vercel --prod`.
+After retraining the tree or changing the rules, run `tools/export_web_data.py` and keep `pretend.ts` and `usb.ts` the same as Python.
 
 | Folder | What is inside |
 |---|---|
