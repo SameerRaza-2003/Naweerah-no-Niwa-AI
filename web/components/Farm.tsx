@@ -3,7 +3,7 @@ import { Droplet, Flower2, Settings as Gear, Square, Volume2, VolumeX, Wheat } f
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
-import { connect, greet, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
+import { connect, greet, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
 import Panel, { TABS, type Tab } from "./Panel";
 import Words from "./Words";
 
@@ -44,6 +44,7 @@ export default function Farm() {
     startSound();
     setVolume(settings.volume, settings.muted);
     setEntered(true);
+    if (ONLINE_DEMO && window.innerWidth > 900) setTab("demo");
     greet();
   };
 

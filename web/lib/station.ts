@@ -1,9 +1,22 @@
 // Live link to the Python service, shared by the 3D world and the panels.
 import { useSyncExternalStore } from "react";
 import { isFace, type Face } from "./moods";
+import { PretendStation } from "./pretend";
 import { playFace, playRefusal, setNight, setPouring } from "./sounds";
 
-export const API = "http://127.0.0.1:8000";
+const API = "http://127.0.0.1:8000";
+/** Opened from the internet there is no plant station, so the browser plays a pretend one. */
+export const ONLINE_DEMO = typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname);
+let pretend: PretendStation | null = null;
+
+async function ask<T>(path: string, method: "GET" | "POST"): Promise<T> {
+  if (pretend) return pretend.answer(path) as T;
+  const r = await fetch(API + path, { method });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+export const get = <T>(path: string) => ask<T>(path, "GET");
+const post = (path: string) => ask<any>(path, "POST");
 
 export type Reading = { soil: number; temp: number; hum: number; light: number };
 /** What the demo sliders can change. */
@@ -100,10 +113,10 @@ function changeFace(face: Face, withSound: boolean) {
 async function loadPast() {
   try {
     const [points, events] = await Promise.all([
-      fetch(`${API}/history?hours=1&limit=900`).then((r) => r.json()),
-      fetch(`${API}/events?limit=60`).then((r) => r.json()),
+      get<(Point & { valid: number })[]>("/history?hours=1&limit=900"),
+      get<LogEvent[]>("/events?limit=60"),
     ]);
-    setState({ points: points.filter((p: { valid: number }) => p.valid), events });
+    setState({ points: points.filter((p) => p.valid), events });
   } catch { /* the socket will report a lost service */ }
 }
 
@@ -127,7 +140,21 @@ function takeStatus(status: Status, first: boolean) {
   syncLoops();
 }
 
+type Message = { type: string; status: Status; face: string; event: LogEvent };
+function take(message: Partial<Message>, first: boolean) {
+  if (message.status) takeStatus(message.status, first);
+  else if (message.type === "face" && isFace(message.face)) changeFace(message.face, true);
+  else if (message.event) setState({ events: [message.event, ...state.events].slice(0, 60) });
+}
+
 export function connect(): () => void {
+  if (ONLINE_DEMO) {
+    let first = true;
+    pretend = new PretendStation((m) => { take(m, first); if (m.type === "status") first = false; });
+    setState({ connected: true });
+    const stop = pretend.start();
+    return () => { stop(); pretend = null; setPouring(false); };
+  }
   let socket: WebSocket | null = null;
   let retry = 0;
   let closed = false;
@@ -139,9 +166,8 @@ export function connect(): () => void {
     ws.onopen = () => { setState({ connected: true }); void loadPast(); };
     ws.onmessage = (m) => {
       const message = JSON.parse(m.data);
-      if (message.type === "status") { takeStatus(message.status, first); first = false; }
-      else if (message.type === "face" && isFace(message.face)) changeFace(message.face, true);
-      else if (message.type === "event") setState({ events: [message.event, ...state.events].slice(0, 60) });
+      take(message, first);
+      if (message.type === "status") first = false;
     };
     ws.onclose = () => {
       if (closed) return;
@@ -163,11 +189,6 @@ export function say(notice: string) {
   noticeTimer = window.setTimeout(() => setState({ notice: null }), 5000);
 }
 
-async function post(path: string) {
-  const r = await fetch(API + path, { method: "POST" });
-  if (!r.ok) throw new Error(String(r.status));
-  return r.json();
-}
 export async function requestWater() {
   setPreview(null);
   setState({ notice: null });

@@ -1,0 +1,86 @@
+{
+ "about": {
+  "dataset": "Dataset for Rice Irrigation System",
+  "doi": "10.17632/6tgywdm28j.2",
+  "licence": "CC BY 4.0",
+  "rows": 3494,
+  "rows_removed": 206,
+  "watering_rows": 561,
+  "trained": "2026-12-17",
+  "tested_on": "10 unseen stretches of time",
+  "tree": {
+   "balanced_accuracy": 0.868,
+   "precision": 0.979,
+   "recall": 0.74
+  },
+  "one_soil_cutoff": {
+   "balanced_accuracy": 0.771,
+   "precision": 0.493,
+   "recall": 0.676
+  },
+  "tree_with_temp_and_humidity": {
+   "balanced_accuracy": 0.863,
+   "precision": 0.906,
+   "recall": 0.74
+  }
+ },
+ "tree": {
+  "feature": "soil",
+  "cut": 50.5,
+  "yes": {
+   "water": 1,
+   "share": 0.981,
+   "rows": 366
+  },
+  "no": {
+   "feature": "soil",
+   "cut": 60.5,
+   "yes": {
+    "feature": "stage",
+    "cut": 3.5,
+    "yes": {
+     "feature": "stage",
+     "cut": 2.5,
+     "yes": {
+      "water": 1,
+      "share": 0.98,
+      "rows": 51
+     },
+     "no": {
+      "water": 0,
+      "share": 0.016,
+      "rows": 510
+     }
+    },
+    "no": {
+     "water": 1,
+     "share": 0.982,
+     "rows": 55
+    }
+   },
+   "no": {
+    "feature": "soil",
+    "cut": 80.5,
+    "yes": {
+     "feature": "stage",
+     "cut": 1.5,
+     "yes": {
+      "water": 1,
+      "share": 0.87,
+      "rows": 54
+     },
+     "no": {
+      "water": 0,
+      "share": 0.031,
+      "rows": 1297
+     }
+    },
+    "no": {
+     "water": 0,
+     "share": 0.003,
+     "rows": 1161
+    }
+   }
+  }
+ }
+}

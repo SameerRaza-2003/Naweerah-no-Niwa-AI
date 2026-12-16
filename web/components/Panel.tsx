@@ -2,7 +2,7 @@
 import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FACES, MOODS } from "@/lib/moods";
-import { API, live, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
+import { get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 
 export type Tab = "demo" | "live" | "why" | "log" | "year" | "moods";
@@ -45,7 +45,7 @@ function Demo() {
   if (!s || !r || s.source !== "sim") return <><h2>Play with a pretend plant</h2><p className="hint">Waking it up.</p></>;
   return <>
     <h2>Play with a pretend plant</h2>
-    <p className="stamp">Nothing here is real, and the real pump never moves. Demo mode ends by itself when you plug the Arduino in.</p>
+    <p className="stamp">{ONLINE_DEMO ? "This online version has no Arduino, so nothing here is real." : "Nothing here is real, and the real pump never moves. Demo mode ends by itself when you plug the Arduino in."}</p>
     <div className="scenes">{SCENES.map(({ name, world }) => <button key={name} onClick={() => void setWorld({ ...world, broken: false })}>{name}</button>)}</div>
     <Slider label="Soil moisture" unit="%" min={0} max={100} value={(1009 - r.soil) / 5.79} send={(v) => setWorld({ soil: toSoil(v) })} />
     <Slider label="Temperature" unit=" °C" min={0} max={50} value={r.temp} send={(v) => setWorld({ temp: v })} />
@@ -151,7 +151,7 @@ function ModelCard() {
   const [about, setAbout] = useState<About | null>(null);
   useEffect(() => {
     let here = true;
-    fetch(`${API}/model`).then((r) => r.json()).then((d) => { if (here) setAbout(d); }).catch(() => { /* the panel works without it */ });
+    get<About>("/model").then((d) => { if (here) setAbout(d); }).catch(() => { /* the panel works without it */ });
     return () => { here = false; };
   }, []);
   if (!about) return null;
@@ -201,7 +201,7 @@ function Year() {
   const connected = useStation((s) => s.connected);
   useEffect(() => {
     let here = true;
-    fetch(`${API}/seasons`).then((r) => r.json()).then((d) => { if (here) { setData(d); setFailed(false); } }).catch(() => { if (here) setFailed(true); });
+    get<{ simulated: Day[]; real: Day[] }>("/seasons").then((d) => { if (here) { setData(d); setFailed(false); } }).catch(() => { if (here) setFailed(true); });
     return () => { here = false; };
   }, [connected]);
   useEffect(() => () => setState({ season: null }), []);

@@ -1,4 +1,6 @@
-# Naweerah's farm
+# Naweerah no Niwa AI
+
+*Naweerah's garden.* In Japanese, *ai* (愛) also means love.
 
 A smart irrigation system with a catgirl helper. An Arduino reads the soil, air and light, Python stores the
 readings and guards the pump, and a 3D website shows how the plant feels.
@@ -26,6 +28,10 @@ To retrain the tree: `pip install scikit-learn pandas`, then `python python/trai
 
 **Demo mode** (switch under her name) gives a pretend plant with sliders while the Arduino is away. It never talks
 to the real pump, and ends by itself when the Arduino is plugged in.
+
+**Online version:** opened from anywhere but `localhost`, the website plays a pretend plant in the browser
+(`web/lib/pretend.ts`), because it cannot reach your Arduino. To publish: `cd web`, then `vercel --prod`.
+After retraining the tree or changing the rules, run `tools/export_web_data.py` and keep `pretend.ts` the same as Python.
 
 | Folder | What is inside |
 |---|---|
