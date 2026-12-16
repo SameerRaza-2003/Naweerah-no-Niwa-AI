@@ -2,12 +2,13 @@
 // Serial messages are described in docs/PLAN.md. Two extra commands:
 //   SHOW,a .. SHOW,m  hold one face for up to 30 s (SHOW,- = back to normal)
 //   SHOT              send a screenshot of the OLED
-#include <DHT.h>
 #include <Wire.h>
+#include <avr/wdt.h>
 #include "face.h"
 
 // Pins
 const int DHT_PIN = 2;
+const int BUTTON_PIN = 10;                  // to GND when pressed
 const int SOIL_POWER_PIN = 3;
 const int SOIL_PIN = A0;
 const int LIGHT_PIN = A1;
@@ -28,8 +29,9 @@ const int DARK_ON = 150, DARK_OFF = 200;
 const int HOT_ON = 380, HOT_OFF = 365;      // tenths of a degree
 const int COLD_ON = 120, COLD_OFF = 135;
 
-const unsigned long READ_EVERY = 2000;
-const unsigned long SOIL_SETTLE = 50;
+const unsigned long READ_EVERY = 1600;      // rest between rounds; a full round takes about 2 s
+const unsigned long SOIL_SETTLE = 100;      // the probe needs this long after power-on
+const unsigned long DHT_QUIET = 200;        // let the power settle before asking the DHT22
 const unsigned long LINK_TIMEOUT = 10000;
 const unsigned long FACE_REPEAT = 10000;
 const unsigned long FACE_HOLD = 2000;
@@ -39,9 +41,10 @@ const unsigned long SHOW_LIMIT = 30000;
 const unsigned long MAX_RUN = 10000;
 const unsigned long REST = 600000;
 const unsigned long REST_DEMO = 30000;      // only when the laptop says DEMO,1
+const unsigned long DEBOUNCE = 30;          // button contacts bounce for a moment
+const unsigned long PAGE_LIMIT = 20000;     // then back to her face
 const unsigned long POUT = 4000;            // how long the STOP face stays
 
-DHT dht(DHT_PIN, DHT22);
 Screen screen(U8G2_R0, U8X8_PIN_NONE);
 NaweerahFace naweerah(screen);
 
@@ -55,7 +58,8 @@ unsigned long faceStart = 0, faceSent = 0;
 char shown = '-';                           // face held by SHOW, or '-'
 
 unsigned long lastRead = 0;
-bool probeOn = false;
+unsigned long stepStart = 0;
+enum Step : uint8_t { REST_STEP, PROBE_STEP, DHT_STEP } step = REST_STEP;
 unsigned long lastHeard = 0;
 bool linked = false;                        // is Python talking to us?
 unsigned long linkLost = 0;
@@ -63,6 +67,11 @@ bool everLinked = false;
 
 bool pumpOn = false, rested = true, demo = false, pouting = false;
 unsigned long pumpStart = 0, pumpEnd = 0, stoppedAt = 0;
+
+bool buttonDown = false;
+unsigned long buttonChanged = 0, pageStart = 0;
+uint8_t page = 0;                           // 0 her face, 1 readings, 2 pump
+const uint8_t PAGES = 3;
 
 char inbox[16];
 uint8_t inboxLen = 0;
@@ -92,6 +101,7 @@ void sendPump() { Serial.print(PUMP_FITTED ? F("PUMP,") : F("PRACTICE,")); }
 void startPump() {
   // The last word on safety. Python has already checked the same rules.
   if (pumpOn || !rested || !linked || !haveReading || badReads || wet) return;
+  if (digitalRead(BUTTON_PIN) == LOW) return;   // held or stuck: it could not stop the pump
   if (PUMP_FITTED) digitalWrite(RELAY_PIN, RELAY_ON);
   pumpOn = true;
   pumpStart = millis();
@@ -112,6 +122,36 @@ void stopPump(const __FlashStringHelper *reason) {
   Serial.println(reason);
 }
 
+void manualStop() {
+  rested = false;                           // a manual stop always starts the rest
+  pumpEnd = stoppedAt = millis();
+  if (!pouting || shown != '-') {
+    pouting = true;
+    shown = '-';
+    setFace(F_STOP);
+  }
+}
+
+void checkButton() {
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  unsigned long now = millis();
+  if (down && pumpOn) {                     // stop first, without waiting for the bounce to end
+    stopPump(F("button"));
+    manualStop();
+    buttonDown = true;
+    buttonChanged = now;
+    return;
+  }
+  if (down == buttonDown || now - buttonChanged < DEBOUNCE) return;
+  buttonDown = down;
+  buttonChanged = now;
+  if (!down) return;
+  page = (page + 1) % PAGES;
+  pageStart = now;
+  Serial.print(F("PAGE,"));
+  Serial.println(page);
+}
+
 void checkPump() {
   unsigned long now = millis();
   if (!rested && now - pumpEnd >= restTime()) rested = true;
@@ -129,13 +169,7 @@ void handleLine() {
   } else if (!strcmp_P(inbox, PSTR("CMD,STOP"))) {
     if (pumpOn) stopPump(F("stop"));
     else { sendPump(); Serial.println(F("0,stop")); }   // always answer, in case the first answer got lost
-    rested = false;                         // a manual stop always starts the rest
-    pumpEnd = stoppedAt = millis();
-    if (!pouting || shown != '-') {
-      pouting = true;
-      shown = '-';
-      setFace(F_STOP);
-    }
+    manualStop();
   } else if (!strcmp_P(inbox, PSTR("CMD,PUMP"))) {
     startPump();
   } else if (!strncmp_P(inbox, PSTR("DEMO,"), 5)) {
@@ -166,36 +200,73 @@ void readSerial() {
 void hysteresisHigh(bool &state, int value, int on, int off) { if (value > on) state = true; else if (value < off) state = false; }
 void hysteresisLow(bool &state, int value, int on, int off) { if (value < on) state = true; else if (value > off) state = false; }
 
-void readSensors(unsigned long now) {
-  // The soil probe gets power only for a moment, so it corrodes less
-  if (!probeOn && now - lastRead >= READ_EVERY - SOIL_SETTLE) {
-    digitalWrite(SOIL_POWER_PIN, HIGH);
-    probeOn = true;
+// Reads the DHT22 by following its signal edge by edge. The usual library waits a fixed
+// time instead, and sometimes lost its place here: it then gave exactly half the real value.
+bool readDht() {
+  uint8_t b[5] = {0, 0, 0, 0, 0};
+  pinMode(DHT_PIN, OUTPUT);
+  digitalWrite(DHT_PIN, LOW);
+  delayMicroseconds(1200);                  // "please answer"
+  noInterrupts();
+  pinMode(DHT_PIN, INPUT_PULLUP);
+  // It answers with 80 us low, 80 us high, then 40 bits: a short high pulse is 0, a long one is 1
+  bool ok = false;
+  uint8_t wait = 0;
+  while (!digitalRead(DHT_PIN) && ++wait) {}            // our own low ends
+  wait = 0;
+  while (digitalRead(DHT_PIN) && ++wait) {}             // its low begins
+  if (wait && pulseIn(DHT_PIN, HIGH, 300) > 60) {
+    ok = true;
+    for (uint8_t i = 0; i < 40 && ok; i++) {
+      uint8_t width = pulseIn(DHT_PIN, HIGH, 200);
+      ok = width > 0;
+      b[i / 8] = (b[i / 8] << 1) | (width > 48);
+    }
   }
-  if (now - lastRead < READ_EVERY) return;
-  lastRead = now;
-  soil = analogRead(SOIL_PIN);
-  digitalWrite(SOIL_POWER_PIN, LOW);
-  probeOn = false;
-  light = analogRead(LIGHT_PIN);
+  interrupts();
+  if (!ok || (uint8_t)(b[0] + b[1] + b[2] + b[3]) != b[4]) return false;
+  hum10 = (b[0] << 8) | b[1];
+  temp10 = ((b[2] & 0x7F) << 8) | b[3];
+  if (b[2] & 0x80) temp10 = -temp10;
+  return true;
+}
 
-  float t = dht.readTemperature();
-  float h = dht.readHumidity();
-  if (isnan(t) || isnan(h)) {
+// One round: rest, power the soil probe and let it settle, then the DHT22 on quiet power.
+// Each step waits for its own clock, however long the screen takes to draw.
+void readSensors(unsigned long now) {
+  if (step == REST_STEP) {
+    if (now - lastRead < READ_EVERY) return;
+    digitalWrite(SOIL_POWER_PIN, HIGH);     // only for a moment, so the probe corrodes less
+    step = PROBE_STEP;
+    stepStart = now;
+    return;
+  }
+  if (step == PROBE_STEP) {
+    if (now - stepStart < SOIL_SETTLE) return;
+    soil = analogRead(SOIL_PIN);
+    light = analogRead(LIGHT_PIN);
+    digitalWrite(SOIL_POWER_PIN, LOW);
+    step = DHT_STEP;
+    stepStart = now;
+    return;
+  }
+  if (now - stepStart < DHT_QUIET) return;
+  step = REST_STEP;
+  lastRead = now;
+
+  if (!readDht()) {
     Serial.println(F("ERR,dht"));
     if (badReads < 255) badReads++;
     return;
   }
   // Limits for a plant in a room. Bad wiring has given 125 C and 68 C.
-  if (t < -10 || t > 60 || h < 0 || h > 100) {
+  if (temp10 < -100 || temp10 > 600 || hum10 > 1000) {
     Serial.println(F("ERR,range"));
     if (badReads < 255) badReads++;
     return;
   }
   badReads = 0;
   haveReading = true;
-  temp10 = t * 10 + (t < 0 ? -0.5 : 0.5);
-  hum10 = h * 10 + 0.5;
 
   hysteresisHigh(dry, soil, DRY_ON, DRY_OFF);
   hysteresisLow(wet, soil, WET_ON, WET_OFF);
@@ -215,6 +286,7 @@ void readSensors(unsigned long now) {
 
 // ---------- mood ----------
 void setFace(Face f) {
+  if (f == F_ERROR || f == F_STOP || f == F_WATERING) page = 0;   // these must be seen
   face = f;
   faceStart = millis();
   sendFace();
@@ -263,7 +335,67 @@ void sendStrip() {                          // one strip of the screen, as hex
   }
 }
 
+void drawLine(uint8_t y, const __FlashStringHelper *label, const char *value) {
+  screen.setCursor(0, y);
+  screen.print(label);
+  screen.setCursor(66, y);
+  screen.print(value);
+}
+
+void tenthsText(char *out, int v, char unit) {
+  snprintf_P(out, 10, PSTR("%s%d.%d %c"), v < 0 ? "-" : "", abs(v) / 10, abs(v) % 10, unit);
+}
+
+void drawPage() {
+  char text[12];
+  screen.setDrawColor(1);
+  screen.setFont(u8g2_font_6x10_tr);
+  if (page == 1) {
+    if (!haveReading) { drawLine(34, F("No reading"), ""); return; }
+    snprintf_P(text, sizeof text, PSTR("%d %s"), soil, dry ? "DRY" : wet ? "WET" : "OK");
+    drawLine(12, F("Soil"), text);
+    tenthsText(text, temp10, 'C');
+    drawLine(27, F("Heat"), text);
+    tenthsText(text, hum10, '%');
+    drawLine(42, F("Humidity"), text);
+    snprintf_P(text, sizeof text, PSTR("%d"), light);
+    drawLine(57, F("Light"), badReads ? "ERROR" : text);
+    return;
+  }
+  drawLine(12, F("Pump"), PUMP_FITTED ? "OFF" : "NOT FITTED");
+  unsigned long gone = millis() - pumpEnd;
+  if (rested || gone >= restTime()) strcpy_P(text, PSTR("READY"));
+  else snprintf_P(text, sizeof text, PSTR("%d s"), (int)((restTime() - gone + 999) / 1000));
+  drawLine(32, F("Rest"), text);
+  drawLine(52, F("AI"), linked ? "ONLINE" : "OFFLINE");
+}
+
+// A loose screen wire once froze the whole program. Now a missing screen is skipped,
+// and switched on again when it comes back.
+bool screenReady(unsigned long now) {
+  static bool lost = false;
+  static unsigned long checked = 0;
+  if (Wire.getWireTimeoutFlag()) lost = true;
+  else if (now - checked < 1000) return !lost;
+  if (lost && now - checked < 1000) return false;
+  checked = now;
+  Wire.clearWireTimeoutFlag();
+  Wire.beginTransmission(0x3C);
+  bool answers = Wire.endTransmission() == 0;
+  if (answers && lost) {
+    screen.initDisplay();
+    screen.setPowerSave(0);
+  }
+  if (answers == lost) {
+    Serial.print(F("SCREEN,"));
+    Serial.println(answers);
+  }
+  lost = !answers;
+  return answers;
+}
+
 void drawScreen(unsigned long now) {
+  if (!screenReady(now)) return;
   bool shot = screenshot;
   screenshot = false;
   unsigned long age = now - faceStart;
@@ -276,12 +408,16 @@ void drawScreen(unsigned long now) {
     seconds = done < restTime() ? (restTime() - done + 999) / 1000 : 0;
   }
 
+  if (page && now - pageStart >= PAGE_LIMIT) page = 0;
+  uint8_t drawn = page;                     // a press halfway must not mix two pages
   if (shot) Serial.print(F("SHOT,"));
   screen.firstPage();
   do {
-    naweerah.draw(face, age, seconds, offline);
+    wdt_reset();
+    if (drawn) drawPage();
+    else naweerah.draw(face, age, seconds, offline);
     if (shot) sendStrip();
-    else { readSerial(); checkPump(); }
+    else { readSerial(); checkButton(); checkPump(); }
   } while (screen.nextPage());
   if (shot) Serial.println();
 }
@@ -294,14 +430,20 @@ void setup() {
     pinMode(RELAY_PIN, OUTPUT);
   }
   Serial.begin(9600);
-  dht.begin();
+  pinMode(DHT_PIN, INPUT_PULLUP);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
   screen.setBusClock(400000);
+  Wire.begin();
+  Wire.setWireTimeout(5000, true);          // never wait forever for the screen
+  wdt_enable(WDTO_2S);                      // a frozen program restarts, and a restart means pump off
   screen.begin();
   setFace(F_BOOT);
 }
 
 void loop() {
+  wdt_reset();
   readSerial();
+  checkButton();
   checkPump();
   readSensors(millis());
   updateFace(millis());

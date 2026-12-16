@@ -36,3 +36,17 @@ Temporary copy of the sketch with only the DHT22 value faked, because the DHT22 
 
 Website with the pretend Arduino: one voice line per face change, water sound only while the pump ran,
 nothing repeated in 12 quiet seconds. Sound quality still has to be judged by ear.
+
+## 17 December 2026: steadier readings and freeze protection
+
+| Check | Result |
+|---|---|
+| Soil in air, old code, 5 min | Jumped between 770 and 883 |
+| Soil in air, new code, 5 min | Steady, 1002 to 1011 |
+| DHT22, 5 min each | Old code 148 good, 0 bad. New code 146 good, 0 bad. So the new code is not proven to fix the misses |
+| DHT22, later 4 min run, new code | 110 good, 7 missed |
+| Board froze by itself | Once, after 6 s. Screen had just been found not answering for a moment |
+| Frozen on purpose | Watchdog restarted it in about 2.5 s |
+| After the protection, 4 min | No freeze |
+
+Not tested yet: the button, unplugging the screen while running.
