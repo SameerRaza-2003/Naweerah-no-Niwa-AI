@@ -1,11 +1,12 @@
 "use client";
 // The subject plant: a potted flower, or potted rice, with a face that feels what the sensors feel.
-import { useCursor } from "@react-three/drei";
+import { Html, useCursor } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { currentFace, getState, pumping, useStation } from "@/lib/station";
 import { growth, makeBlade, makeEar } from "./RiceField";
+import { PlantWords } from "./Words";
 
 export const PLANT_AT = new THREE.Vector3(0.78, 0, 0.1);
 const { damp, clamp } = THREE.MathUtils;
@@ -41,7 +42,7 @@ const TUFT = Array.from({ length: 34 }, (_, i) => {
 
 type Refs = React.RefObject<(THREE.Group | null)[]>;
 
-export default function Plant({ onOpen, calm, rice }: { onOpen: () => void; calm: boolean; rice: number }) {
+export default function Plant({ ready, onOpen, calm, rice }: { ready: boolean; onOpen: () => void; calm: boolean; rice: number }) {
   const root = useRef<THREE.Group>(null);
   const stems = useRef<(THREE.Group | null)[]>([]);
   const leaves = useRef<(THREE.Group | null)[]>([]);
@@ -103,7 +104,10 @@ export default function Plant({ onOpen, calm, rice }: { onOpen: () => void; calm
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
       <mesh geometry={pot} castShadow receiveShadow><meshToonMaterial color={rice ? "#4fa9a6" : "#ee8f67"} side={THREE.DoubleSide} /></mesh>
       <mesh position-y={0.5} rotation-x={-Math.PI / 2} material={soilMat} receiveShadow><circleGeometry args={[0.345, 32]} /></mesh>
-      <PotFace face={face} />
+      {ready && <Html center position={[0.12, 1.2, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+        <div style={{ transform: "translateY(-50%)", paddingBottom: 12 }}><PlantWords /></div>
+      </Html>}
+      <PotFace face={face} calm={calm} />
       {rice > 0 ? <>
         <mesh ref={pool} position-y={0.5} rotation-x={-Math.PI / 2}><circleGeometry args={[0.34, 32]} /><meshBasicMaterial color="#bfe6ee" transparent opacity={0.62} /></mesh>
         <group position-y={0.48} scale={0.62 + growth(rice).height * 0.85}>{TUFT.map((b, i) => <group key={i} rotation-y={b.turn}>
@@ -146,10 +150,13 @@ function Leaves({ at, turn, refs, from, geo, mat, size }: { at: number; turn: nu
 
 function Ink() { return <meshBasicMaterial color="#4b2a24" />; }
 
-function PotFace({ face }: { face: string }) {
+function PotFace({ face, calm }: { face: string; calm: boolean }) {
+  const mouth = useRef<THREE.Mesh>(null);
+  const talking = useStation((s) => s.thanking);
+  useFrame(({ clock }) => mouth.current?.scale.setY(talking && !calm ? 0.75 + Math.sin(clock.elapsedTime * 22) * 0.5 : 0.9));
   const closed = face === "wink" ? "up" : face === "dark" ? "down" : null;
   const sad = ["dry", "hot", "cold", "error", "offline"].includes(face);
-  const open = face === "watering" || face === "boot";
+  const open = talking || face === "watering" || face === "boot";
   return <group position={[0, 0.25, 0.32]} rotation-x={-0.2} scale={1.35}>
     {[-1, 1].map((d) => <group key={d} position={[d * 0.095, 0.03, -0.012]} rotation-y={d * 0.35}>
       {face === "error" ? [0.8, -0.8].map((r) => <mesh key={r} rotation-z={r}><boxGeometry args={[0.07, 0.014, 0.01]} /><Ink /></mesh>)
@@ -158,7 +165,7 @@ function PotFace({ face }: { face: string }) {
           <mesh position={[-0.009, 0.013, 0.013]}><sphereGeometry args={[0.0105, 10, 8]} /><meshBasicMaterial color="#ffffff" /></mesh></>}
       <mesh position={[d * 0.04, -0.05, 0]} scale={[1.3, 0.75, 0.15]}><sphereGeometry args={[0.025, 14, 10]} /><meshBasicMaterial color="#ff5f7e" transparent opacity={0.6} /></mesh>
     </group>)}
-    {open ? <mesh position={[0, -0.03, 0.005]} scale={[1, 0.9, 0.3]}><sphereGeometry args={[0.025, 16, 12]} /><meshBasicMaterial color="#b23c4b" /></mesh>
+    {open ? <mesh ref={mouth} position={[0, -0.03, 0.005]} scale={[1, 0.9, 0.3]}><sphereGeometry args={[0.025, 16, 12]} /><meshBasicMaterial color="#b23c4b" /></mesh>
       : sad ? <mesh position={[0, -0.045, 0.004]}><torusGeometry args={[0.022, 0.0065, 8, 18, Math.PI]} /><Ink /></mesh>
       : [-1, 1].map((d) => <mesh key={d} position={[d * 0.016, -0.022, 0.004]} rotation-z={Math.PI}><torusGeometry args={[0.016, 0.006, 8, 16, Math.PI]} /><Ink /></mesh>)}
   </group>;

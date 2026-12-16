@@ -31,7 +31,7 @@ export default function Scene({ mode, stage, panel, calm, ready, onLoaded, onPla
   return <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0.25, 1.4, 5.3], fov: 32, near: 0.1, far: 200 }} gl={{ toneMapping: THREE.NoToneMapping }}>
     <World calm={calm} mode={mode} stage={stage} />
     <Suspense fallback={null}>
-      <Plant onOpen={onPlant} calm={calm} rice={mode === "rice" ? stage : 0} />
+      <Plant ready={ready} onOpen={onPlant} calm={calm} rice={mode === "rice" ? stage : 0} />
       <Naweerah calm={calm} ready={ready} />
       <Loaded done={onLoaded} />
     </Suspense>

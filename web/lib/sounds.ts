@@ -2,7 +2,7 @@
 import { FACES, type Face } from "./moods";
 
 const VOICES = [...FACES, "pat1", "pat2", "refuse"] as const;
-const EFFECTS = ["mew", "kitten", "purr", "purr-sleepy", "water", "splash", "birds", "crickets", "tap"] as const;
+const EFFECTS = ["mew", "kitten", "purr", "purr-sleepy", "water", "splash", "birds", "crickets", "tap", "plant"] as const;
 type Voice = (typeof VOICES)[number];
 type Effect = (typeof EFFECTS)[number];
 
@@ -119,6 +119,8 @@ export function playPat() {
   void speak(pats++ % 3 === 1 ? "pat2" : "pat1", 0.1);
 }
 export const playRefusal = () => void speak("refuse");
+/** The flower's own voice. It is not cut off when she speaks. */
+export const playThanks = () => void effect("plant", 1);
 export const playTap = () => void effect("tap", 0.16);
 
 async function loop(name: Effect, loud: number, fade: number) {

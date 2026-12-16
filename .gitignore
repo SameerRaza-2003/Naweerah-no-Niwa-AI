@@ -9,4 +9,7 @@ node_modules/
 
 # Voice clips may not be shared on their own. tools/get_voices.py fetches them.
 web/sounds/voice/
+# Someone's own recorded voice, kept off the public repo
+web/sounds/own/
+*.m4a
 .vercel/

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
 import { connect, greet, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
 import Panel, { TABS, type Tab } from "./Panel";
-import Words from "./Words";
+import Words, { PlantWords } from "./Words";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
@@ -148,5 +148,5 @@ function Controls({ shifted }: { shifted: boolean }) {
 
 /** For slow computers: a still picture of the farm with her words on top. */
 function Flat({ ready, rice }: { ready: boolean; rice: boolean }) {
-  return <div className={rice ? "flat rice" : "flat"}>{ready && <Words />}</div>;
+  return <div className={rice ? "flat rice" : "flat"}>{ready && <><Words /><PlantWords /></>}</div>;
 }

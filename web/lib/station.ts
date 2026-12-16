@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { isFace, type Face } from "./moods";
 import { PretendStation } from "./pretend";
-import { playFace, playRefusal, setNight, setPouring } from "./sounds";
+import { playFace, playRefusal, playThanks, setNight, setPouring } from "./sounds";
 
 const API = "http://127.0.0.1:8000";
 /** Opened from the internet there is no plant station, so the browser plays a pretend one. */
@@ -54,11 +54,12 @@ export type State = {
   season: Season | null;           // season being looked at in the Year tab
   patted: number;
   notice: string | null;
+  thanking: boolean;               // the plant is saying thank you
 };
 
 let state: State = {
   connected: false, status: null, receivedAt: 0, face: "boot", preview: null,
-  mode: "garden", stage: 1, points: [], events: [], season: null, patted: 0, notice: null,
+  mode: "garden", stage: 1, points: [], events: [], season: null, patted: 0, notice: null, thanking: false,
 };
 const listeners = new Set<() => void>();
 
@@ -93,8 +94,24 @@ export async function setWorld(world: World) {
 let choseAt = -1e9;                 // a message already on its way must not undo a fresh choice
 let previewTimer = 0, previewAt = 0;
 
+let thanksTimer = 0, wasPouring = false;
+/** Once per watering, after Naweerah's own line. Nothing is said if the water stops before that. */
+function thankHer(pouring: boolean) {
+  if (pouring === wasPouring) return;
+  wasPouring = pouring;
+  if (state.thanking) return;                      // let it finish the sentence
+  window.clearTimeout(thanksTimer);
+  if (!pouring) return;
+  thanksTimer = window.setTimeout(() => {
+    setState({ thanking: true });
+    playThanks();
+    thanksTimer = window.setTimeout(() => setState({ thanking: false }), 2600);
+  }, 1500);
+}
+
 function syncLoops() {
   setPouring(pumping(state));
+  thankHer(pumping(state));
   setNight(currentFace(state) === "dark");
 }
 

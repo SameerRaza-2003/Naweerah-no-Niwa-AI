@@ -2,6 +2,12 @@
 import { MOODS } from "@/lib/moods";
 import { currentFace, pumping, useStation } from "@/lib/station";
 
+/** The plant thanks her while it is being watered. */
+export function PlantWords() {
+  const thanking = useStation((s) => s.thanking);
+  return thanking ? <div className="bubble" role="status"><strong>Shukriya, Naweerah jee!</strong><span>Thank you, Naweerah!</span></div> : null;
+}
+
 /** What she says, and the same thing in plain English. */
 export default function Words() {
   const face = useStation(currentFace);

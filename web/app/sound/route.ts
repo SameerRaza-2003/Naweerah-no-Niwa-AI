@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";              // the voice clips may be f
 
 export async function GET() {
   const sounds: Record<string, string> = {};
-  for (const folder of ["voice", "fx"]) {
+  for (const folder of ["voice", "fx", "own"]) {
     const path = join(process.cwd(), "sounds", folder);
     for (const file of await readdir(path).catch(() => [])) sounds[parse(file).name] = (await readFile(join(path, file))).toString("base64");
   }
