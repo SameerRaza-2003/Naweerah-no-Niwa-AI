@@ -19,7 +19,7 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | Website (`web/`) | Done. Real Japanese voice lines, same words as the OLED. Trying a mood changes the OLED too. Uses the real Arduino by itself when plugged in |
 | Pump rules in the firmware | Done and timed on the real board as a practice run (10 s limit, rest, STOP, lost link). `PUMP_FITTED` is `false`, so D7 is never touched |
 | LEDs and buzzer | Skipped on purpose |
-| Button (D10) | Wired by the user, code written, **not tested yet** |
+| Button (D10) | Done. Changes pages, and stopped a practice watering |
 | Relay (D7) | Wired, user reports it clicks. **Not known yet: on with LOW or HIGH** (`firmware/stage5_relay_test`) |
 | Pump | **Not wired**. Set `PUMP_FITTED` to `true` only after the relay level (`RELAY_ON`) is checked |
 | Trained AI model | Not started. Needs real soil readings. Advice is a plain threshold rule until then |

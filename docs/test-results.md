@@ -49,4 +49,6 @@ nothing repeated in 12 quiet seconds. Sound quality still has to be judged by ea
 | Frozen on purpose | Watchdog restarted it in about 2.5 s |
 | After the protection, 4 min | No freeze |
 
-Not tested yet: the button, unplugging the screen while running.
+Button (D10): 8 presses, pages changed in order. A press during a practice watering stopped it (`button`).
+
+Not tested yet: unplugging the screen while running.
