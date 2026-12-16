@@ -10,12 +10,13 @@ import World from "./World";
 
 /** Slides the picture sideways so an open panel never covers Naweerah, and looks wider on a narrow phone. */
 function Framing({ panel }: { panel: boolean }) {
-  const shift = useRef(0);
+  const shift = useRef(0), down = useRef(0);
   useFrame(({ camera, size }, dt) => {
     shift.current = THREE.MathUtils.damp(shift.current, panel && size.width > 900 ? 115 : 0, 5, dt);
+    down.current = THREE.MathUtils.damp(down.current, !panel && size.width <= 480 ? -70 : 0, 5, dt);       // room for her words on a phone
     const c = camera as THREE.PerspectiveCamera, narrow = Math.max(1, 0.95 / (size.width / size.height));
     c.fov = Math.min(62, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(16)) * narrow)));
-    c.setViewOffset(size.width, size.height, shift.current, 0, size.width, size.height);
+    c.setViewOffset(size.width, size.height, shift.current, down.current, size.width, size.height);
   });
   return null;
 }

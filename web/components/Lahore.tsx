@@ -4,6 +4,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import Touch from "./Touch";
 
 const STONE = "#c9705a", DEEP = "#a9523f", MARBLE = "#fff6ea", BRICK = "#c97b57", WOOD = "#2f7f78", LIT = "#ffd98a";
 type At = [number, number, number];
@@ -124,26 +125,35 @@ const KITES: { at: At; size: number; a: string; b: string }[] = [
 /** Patang: the square paper kites of Lahore, two colours and a small tail. */
 function Kites({ calm }: { calm: boolean }) {
   const group = useRef<THREE.Group>(null);
+  const cut = useRef<number[]>([]);                  // when each kite's string was cut
+  const now = useRef(0);
   const parts = useMemo(() => {
     const tri = (...p: number[][]) => new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))));
     return { left: tri([0, 0.8], [-0.8, 0], [0, -0.8]), right: tri([0, 0.8], [0, -0.8], [0.8, 0]), tail: tri([0, -0.72], [-0.24, -1.12], [0.24, -1.12]) };
   }, []);
   useFrame(({ clock }) => {
+    const t = now.current = clock.elapsedTime;
     if (calm) return;
-    const t = clock.elapsedTime;
     group.current?.children.forEach((k, i) => {
-      const [x, y, z] = KITES[i].at;
+      const [x, y, z] = KITES[i].at, age = t - (cut.current[i] ?? -99);
+      if (age < 9) {                                  // it tumbles away, then a new one goes up
+        const up = Math.max(0, age - 6) / 3;
+        if (age < 6) { k.position.set(x + age * 1.1 + Math.sin(age * 3) * 0.5, y + 0.5 - age * age * 0.2, z); k.rotation.set(0.15, age * 1.5, Math.sin(age * 4) * 1.2); }
+        else { k.position.set(x, 2 + (y - 2) * up, z); k.rotation.set(0.15, 0, 0); }
+        return;
+      }
       k.position.set(x + Math.sin(t * 0.35 + i * 2) * 0.8, y + Math.sin(t * 0.6 + i * 1.3) * 0.35, z);
       k.rotation.set(0.15, Math.sin(t * 0.5 + i) * 0.3, Math.sin(t * 0.9 + i * 1.7) * 0.28);
     });
   });
-  return <group ref={group}>{KITES.map((k, i) => <group key={i} position={k.at} scale={k.size}>
+  return <group ref={group}>{KITES.map((k, i) => <group key={i} position={k.at} scale={k.size}><Touch id="kite" onTouch={() => { cut.current[i] = now.current; }}>
+    <mesh><circleGeometry args={[1.25, 12]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} /></mesh>
     <mesh geometry={parts.left}><meshBasicMaterial color={k.a} side={THREE.DoubleSide} fog={false} /></mesh>
     <mesh geometry={parts.right}><meshBasicMaterial color={k.b} side={THREE.DoubleSide} fog={false} /></mesh>
     <mesh geometry={parts.tail}><meshBasicMaterial color={k.a} side={THREE.DoubleSide} fog={false} /></mesh>
-  </group>)}</group>;
+  </Touch></group>)}</group>;
 }
 
 export default function Lahore({ calm, night }: { calm: boolean; night: boolean }) {
-  return <><Mosque /><OldCity /><Haveli night={night} /><Gate />{!night && <Kites calm={calm} />}</>;
+  return <><Mosque /><OldCity /><Touch id="haveli"><Haveli night={night} /></Touch><Touch id="gate"><Gate /></Touch>{!night && <Kites calm={calm} />}</>;
 }

@@ -3,9 +3,10 @@ import { Droplet, Flower2, Settings as Gear, Sprout, Square, Unplug, Usb, Volume
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
-import { connect, connectArduino, greet, maxRun, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
+import { connect, connectArduino, greet, maxRun, ONLINE_DEMO, setState, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
 import { usbPossible } from "@/lib/usb";
 import Panel, { TABS, type Tab } from "./Panel";
+import Tour from "./Tour";
 import Words, { PlantWords } from "./Words";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
@@ -23,6 +24,7 @@ export default function Farm() {
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [menu, setMenu] = useState(false);
+  const [tour, setTour] = useState(false);
   const mode = useStation((s) => s.mode);
   const stage = useStation((s) => s.stage);
   const playing = useStation((s) => s.connected && s.status?.source === "sim");
@@ -41,10 +43,12 @@ export default function Farm() {
 
   const change = (c: Partial<Settings>) => setSettings({ ...settings, ...c });
   const awake = loaded || settings.flat;
-  const enter = () => {
+  const enter = (guided = false) => {
     startSound();
     setVolume(settings.volume, settings.muted);
     setEntered(true);
+    setState({ entered: true });
+    if (guided) return setTour(true);
     if (ONLINE_DEMO && window.innerWidth > 900) setTab("demo");
     greet();
   };
@@ -61,7 +65,8 @@ export default function Farm() {
         <p className="meaning">a name from Arabic, meaning <b>flower petal</b></p>
         <p className="what"><Sprout aria-hidden />AI Smart Irrigation</p>
         <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
-        <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
+        <div className="begin"><button className="primary" onClick={() => enter()} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
+          {ONLINE_DEMO && awake && <button className="second" onClick={() => enter(true)}>Show me around</button>}</div>
         <small>She speaks Japanese. You can mute her at any time.</small>
       </div>
     </div> : <>
@@ -74,12 +79,14 @@ export default function Farm() {
             <label>Volume<input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => change({ volume: +e.target.value, muted: false })} onPointerUp={playTap} /></label>
             <label><input type="checkbox" checked={settings.calm} onChange={(e) => change({ calm: e.target.checked })} /> Less motion</label>
             <label><input type="checkbox" checked={settings.flat} onChange={(e) => change({ flat: e.target.checked })} /> Simple 2D view</label>
+            {playing && !tour && <button className="soft" onClick={() => { setMenu(false); playTap(); setTour(true); }}>Take the tour</button>}
           </div>}
         </div>
       </header>
       <ModeSwitch mode={mode} />
       <nav aria-label="Panels">{TABS.filter((t) => t.id !== "demo" || playing).map(({ id, Icon, name }) => <button key={id} aria-pressed={tab === id} onClick={() => { playTap(); setTab(tab === id ? null : id); }}><Icon aria-hidden />{name}</button>)}</nav>
       {tab && <Panel tab={tab} onClose={() => setTab(null)} />}
+      {tour && <Tour show={setTab} onEnd={() => setTour(false)} />}
       <Controls shifted={tab !== null} />
     </>}
   </main>;

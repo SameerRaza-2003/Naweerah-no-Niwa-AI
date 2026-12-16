@@ -14,10 +14,14 @@ export const round = (x: number, digits = 0) => Number(x.toFixed(digits));
 // ----- the two advisors -----
 const rising = (x: number, low: number, high: number) => limit((x - low) / (high - low), 0, 1);
 
+/** How true each word is for this soil, 0 to 1. */
+export const soilFeel = (moist: number) => ({
+  dry: 1 - rising(moist, 45, 60), nearly: Math.min(rising(moist, 45, 60), 1 - rising(moist, 60, 72)),
+  damp: Math.min(rising(moist, 60, 72), 1 - rising(moist, 75, 88)), wet: rising(moist, 75, 88),
+});
 export function fuzzy(v: Reading): Opinion {
   const moist = moisture(v.soil);
-  const dry = 1 - rising(moist, 45, 60), nearly = Math.min(rising(moist, 45, 60), 1 - rising(moist, 60, 72));
-  const damp = Math.min(rising(moist, 60, 72), 1 - rising(moist, 75, 88)), wet = rising(moist, 75, 88);
+  const { dry, nearly, damp, wet } = soilFeel(moist);
   const thirstyAir = Math.min(rising(v.temp, 27, 35), 1 - rising(v.hum, 35, 60)), dark = 1 - rising(v.light, 150, 250);
   const rules: [string, number, number][] = [
     ["IF the soil is dry THEN water", dry, 95],

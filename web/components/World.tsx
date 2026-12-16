@@ -9,6 +9,7 @@ import { nowSeason } from "@/lib/seasons";
 import { currentFace, getState, useStation, type Mode, type Season } from "@/lib/station";
 import Lahore from "./Lahore";
 import Life from "./Life";
+import Touch from "./Touch";
 import RiceField, { inPaddy } from "./RiceField";
 
 const LOOK: Record<Season, { grass: string; blade: string; tree: string[]; flowers: string[]; fall: string }> = {
@@ -208,11 +209,32 @@ function makeCrown(seed: number) {
   g.setAttribute("color", new THREE.BufferAttribute(shade, 3));
   return g;
 }
+const LEAVES = 26;
 function Tree({ at, size, colors, kind }: { at: [number, number, number]; size: number; colors: string[]; kind: number }) {
+  const body = useRef<THREE.Group>(null);
+  const leaves = useRef<THREE.InstancedMesh>(null);
+  const touched = useRef(-99), time = useRef(0);
+  const o = useMemo(() => new THREE.Object3D(), []);
+  useFrame(({ clock }) => {
+    const t = time.current = clock.elapsedTime, age = t - touched.current;
+    body.current!.rotation.z = age < 2 ? Math.sin(age * 24) * 0.05 * Math.exp(-age * 2.5) : 0;
+    leaves.current!.visible = age < 4;
+    if (age >= 4) return;
+    for (let i = 0; i < LEAVES; i++) {
+      const a = i * 2.4, d = 0.3 + (i % 7) * 0.14;
+      o.position.set(Math.cos(a) * d + Math.sin(age * 2 + i) * 0.15, Math.max(0.03, 2.5 - (i % 5) * 0.2 - age * (0.65 + (i % 4) * 0.12)), Math.sin(a) * d + 0.5);
+      o.rotation.set(age * 3 + i, i, age * 2);
+      o.scale.setScalar(Math.min(1, (4 - age) * 2));
+      o.updateMatrix();
+      leaves.current!.setMatrixAt(i, o.matrix);
+    }
+    leaves.current!.instanceMatrix.needsUpdate = true;
+  });
   const crown = useMemo(() => makeCrown(kind + 11), [kind]);
-  return <group position={at} scale={size} rotation-y={kind}>
+  return <group position={at} scale={size} rotation-y={kind}><Touch id="tree" onTouch={() => { touched.current = time.current; }}><group ref={body}>
     <mesh position-y={0.7}><cylinderGeometry args={[0.1, 0.17, 1.4, 10]} /><meshToonMaterial color="#8f6547" /></mesh>
-    <mesh geometry={crown}><meshToonMaterial color={colors[kind % colors.length]} vertexColors /></mesh>
+    <mesh geometry={crown}><meshToonMaterial color={colors[kind % colors.length]} vertexColors /></mesh></group></Touch>
+    <instancedMesh ref={leaves} args={[undefined, undefined, LEAVES]} visible={false} frustumCulled={false}><circleGeometry args={[0.07, 6]} /><meshBasicMaterial color={colors[kind % colors.length]} side={THREE.DoubleSide} /></instancedMesh>
   </group>;
 }
 

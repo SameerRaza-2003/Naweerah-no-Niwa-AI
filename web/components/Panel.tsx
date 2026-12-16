@@ -1,14 +1,17 @@
 "use client";
-import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Download, Flower2, Gamepad2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { FACES, MOODS } from "@/lib/moods";
-import { maxRun, get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
+import { FACES, MOODS, type Face } from "@/lib/moods";
+import { maxRun, get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type Point, type World } from "@/lib/station";
 import { usbPossible } from "@/lib/usb";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
+import { FuzzyMind, TreeMind } from "./Minds";
+import Play from "./Play";
 
-export type Tab = "demo" | "live" | "why" | "log" | "year" | "moods";
+export type Tab = "demo" | "play" | "live" | "why" | "log" | "year" | "moods";
 export const TABS: { id: Tab; Icon: LucideIcon; name: string }[] = [
   { id: "demo", Icon: SlidersHorizontal, name: "Demo" },
+  { id: "play", Icon: Gamepad2, name: "Play" },
   { id: "live", Icon: Activity, name: "Live" },
   { id: "why", Icon: Scale, name: "Why?" },
   { id: "log", Icon: BookOpen, name: "Diary" },
@@ -20,6 +23,7 @@ export default function Panel({ tab, onClose }: { tab: Tab; onClose: () => void 
   return <aside className="panel" aria-label={TABS.find((t) => t.id === tab)!.name}>
     <button className="close" onClick={onClose} aria-label="Close panel"><X aria-hidden /></button>
     {tab === "demo" && <Demo />}
+    {tab === "play" && <Play />}
     {tab === "live" && <Live />}
     {tab === "why" && <Why />}
     {tab === "log" && <Diary />}
@@ -75,6 +79,17 @@ function Slider({ label, unit, min, max, value, send }: { label: string; unit: s
   return <label className="slide"><span>{label}</span><b>{shown}{unit}</b><input type="range" min={min} max={max} value={shown} onChange={(e) => move(+e.target.value)} /></label>;
 }
 
+/** A file for Excel or the report. Demo readings say so in every row. */
+function saveTable(points: Point[], demo: boolean) {
+  const rows = points.map((p) => [new Date(p.ts * 1000).toISOString(), p.soil, ((1009 - p.soil) / 5.79).toFixed(1), p.temp, p.hum, p.light, demo ? "demo" : "real"].join(","));
+  const url = URL.createObjectURL(new Blob([["time,soil_sensor,moisture_percent,temperature_c,humidity_percent,light,source", ...rows].join("\n")], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `naweerah-${demo ? "demo" : "real"}-readings.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 function Live() {
   const points = useStation((s) => s.points);
   const status = useStation((s) => s.status);
@@ -94,6 +109,7 @@ function Live() {
     <LiveLine points={points} field="hum" label="Humidity" unit="%" digits={1} />
     <LiveLine points={points} field="light" label="Light" unit="" note="higher is brighter" />
     <p className="hint">Up to the last hour. Move over a line to see earlier values.</p>
+    {points.length > 0 && <button className="soft save" onClick={() => saveTable(points, status?.source === "sim")}><Download aria-hidden />Save these readings as a table</button>}
   </>;
 }
 
@@ -133,12 +149,14 @@ function Why() {
 function FuzzyWhy({ opinion }: { opinion: Opinion }) {
   return <div className="why">
     <div className="need"><span>Need for water</span><b>{opinion.score}<small> / 100</small></b><i><u style={{ width: `${opinion.score}%` }} /></i><small>50 or more means water</small></div>
+    <FuzzyMind />
     <ol>{opinion.why.map((r) => <li key={r.text}><span>{r.text}</span><em>{Math.round((r.strength ?? 0) * 100)}% true</em></li>)}</ol>
   </div>;
 }
 
 function TreeWhy({ opinion }: { opinion: Opinion }) {
   return <div className="why">
+    <TreeMind />
     <ol>{opinion.why.map((r, i) => <li key={i}><span>{r.text}</span><em>{r.seen}, {r.answer}</em></li>)}
       <li className="end"><span>{opinion.water ? "Water it" : "No water needed"}</span><em>{opinion.score}% of {opinion.rows} similar examples were watered</em></li></ol>
   </div>;
@@ -214,6 +232,7 @@ function Year() {
   </>;
 }
 
+const MOOD_NAMES: Record<Face, string> = { boot: "Waking up", happy: "Happy", dry: "Thirsty", wet: "Dizzy", watering: "Watering", cooldown: "Tea break", hot: "Too hot", cold: "Too cold", dark: "Sleepy", error: "Worried", offline: "Lost", stop: "Stopped", wink: "Winking" };
 function Moods() {
   const preview = useStation((s) => s.preview);
   const both = useStation(live);
@@ -222,7 +241,7 @@ function Moods() {
     <h2>Her moods</h2>
     <p className="hint">{both ? "Pick one and watch the OLED change with her. It ends by itself after 30 seconds. Watering is the real thing: it asks for the pump." : "The Arduino is not connected, so only the website changes."}</p>
     <div className="moods">{FACES.map((f) => <button key={f} aria-pressed={preview === f} onClick={() => setPreview(preview === f ? null : f)}>
-      <b>{f[0].toUpperCase() + f.slice(1)}</b><span>{MOODS[f].says}</span></button>)}</div>
+      <b>{MOOD_NAMES[f]}</b><span>{MOODS[f].says}</span></button>)}</div>
     {preview && <button className="soft" onClick={() => setPreview(null)}>Back to the real plant</button>}
   </>;
 }

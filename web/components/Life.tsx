@@ -3,12 +3,16 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { playSplash } from "@/lib/sounds";
+import Touch from "./Touch";
 
 /** Pigeons over the old city, turning together the way Lahore's rooftop flocks do. */
 const BIRDS = 22;
 function Pigeons() {
   const wings = useRef<THREE.InstancedMesh>(null);
   const bodies = useRef<THREE.InstancedMesh>(null);
+  const flock = useRef<THREE.Group>(null);
+  const scared = useRef(-99), time = useRef(0);
   const o = useMemo(() => new THREE.Object3D(), []);
   const m = useMemo(() => new THREE.Matrix4(), []);
   const wing = useMemo(() => {
@@ -17,10 +21,12 @@ function Pigeons() {
     return g;
   }, []);
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
+    const t = time.current = clock.elapsedTime, age = t - scared.current, burst = age < 5 ? Math.sin(age / 5 * Math.PI) : 0;     // they scatter, then find each other
+    flock.current!.position.set(1 + Math.cos(t * 0.32 - 0.3) * 6.5, 6.1, -21 + Math.sin(t * 0.32 - 0.3) * 3);
     for (let i = 0; i < BIRDS; i++) {
       const a = t * 0.32 - (i % 11) * 0.055 - Math.floor(i / 11) * 0.03, far = Math.sin(i * 12.9);
       o.position.set(1 + Math.cos(a) * (6.5 + far * 1.1), 6.1 + Math.sin(a * 2) * 0.5 + Math.cos(i * 7.7) * 0.5, -21 + Math.sin(a) * (3 + far * 0.6));
+      o.position.x += Math.cos(i * 2.4) * burst * 2.6; o.position.y += (1 + Math.sin(i * 5)) * burst * 1.1;
       o.rotation.set(0, -a, -0.35);
       o.scale.setScalar(0.62);
       o.updateMatrix();
@@ -36,6 +42,7 @@ function Pigeons() {
     wings.current!.instanceMatrix.needsUpdate = bodies.current!.instanceMatrix.needsUpdate = true;
   });
   return <>
+    <group ref={flock}><Touch id="pigeons" onTouch={() => { scared.current = time.current; }}><mesh><sphereGeometry args={[1.7, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh></Touch></group>
     <instancedMesh ref={bodies} args={[undefined, undefined, BIRDS]} frustumCulled={false}><sphereGeometry args={[0.1, 8, 6, 0, Math.PI * 2]} /><meshBasicMaterial color="#8b93a8" fog={false} /></instancedMesh>
     <instancedMesh ref={wings} args={[wing, undefined, BIRDS * 2]} frustumCulled={false}><meshBasicMaterial color="#aab2c6" side={THREE.DoubleSide} fog={false} /></instancedMesh>
   </>;
@@ -112,18 +119,18 @@ const MATKA = [[0, 0], [0.09, 0], [0.18, 0.08], [0.205, 0.17], [0.17, 0.27], [0.
 /** A charpai with a woven top, and a clay pot that keeps drinking water cool. */
 function Charpai() {
   const weave = useMemo(() => Array.from({ length: 11 }, (_, i) => (i - 5) * 0.135), []);
-  return <group position={[-2.35, 0, -3.1]} rotation-y={0.35}>
+  return <group position={[-2.35, 0, -3.1]} rotation-y={0.35}><Touch id="charpai">
     {[-0.8, 0.8].flatMap((x) => [-0.4, 0.4].map((z) => <mesh key={`${x}${z}`} position={[x, 0.24, z]} castShadow><cylinderGeometry args={[0.045, 0.032, 0.5, 10]} /><meshToonMaterial color="#b0563a" /></mesh>))}
     {[-0.4, 0.4].map((z) => <mesh key={z} position={[0, 0.4, z]} rotation-z={Math.PI / 2} castShadow><cylinderGeometry args={[0.03, 0.03, 1.6, 8]} /><meshToonMaterial color="#8d5638" /></mesh>)}
     {[-0.8, 0.8].map((x) => <mesh key={x} position={[x, 0.4, 0]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.03, 0.03, 0.8, 8]} /><meshToonMaterial color="#8d5638" /></mesh>)}
     <mesh position-y={0.395} castShadow><boxGeometry args={[1.54, 0.02, 0.76]} /><meshToonMaterial color="#f3e2bd" /></mesh>
     {weave.map((x, i) => <mesh key={x} position={[x, 0.408, 0]}><boxGeometry args={[0.06, 0.012, 0.76]} /><meshToonMaterial color={i % 2 ? "#e8476a" : "#2f9fa0"} /></mesh>)}
     <mesh position={[-0.55, 0.49, 0]} rotation-x={Math.PI / 2} castShadow><capsuleGeometry args={[0.09, 0.44, 6, 14]} /><meshToonMaterial color="#ffd257" /></mesh>
-    <group position={[1.25, 0, 0.3]}>
+    </Touch><group position={[0.35, 0, 0.95]}><Touch id="matka" onTouch={playSplash}>
       <mesh castShadow><latheGeometry args={[MATKA, 24]} /><meshToonMaterial color="#cf7a4c" side={THREE.DoubleSide} /></mesh>
       <mesh position-y={0.17}><cylinderGeometry args={[0.207, 0.207, 0.022, 24, 1, true]} /><meshToonMaterial color="#fff3df" /></mesh>
       <mesh position-y={0.385}><cylinderGeometry args={[0.12, 0.12, 0.02, 20]} /><meshToonMaterial color="#b0563a" /></mesh>
-    </group>
+    </Touch></group>
   </group>;
 }
 

@@ -3,6 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import Touch from "./Touch";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { getState, pumping } from "@/lib/station";
 
@@ -232,13 +233,19 @@ const WHITE = <meshToonMaterial color="#ffffff" emissive="#dfe9f5" emissiveInten
 /** An egret, the white bird that follows the farmers here. */
 function Egret({ bird, seed, calm }: { bird: Bird; seed: number; calm: boolean }) {
   const neck = useRef<THREE.Group>(null);
+  const body = useRef<THREE.Group>(null);
+  const touched = useRef(-99), time = useRef(0);
   const tube = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(
     [[0, 0], [0.09, 0.06], [0.18, 0.015], [0.28, 0.06]].map(([y, z]) => new THREE.Vector3(0, y, z))), 20, 0.018, 8), []);
   useFrame(({ clock }, dt) => {                              // now and then it looks for a fish
     const t = (clock.elapsedTime + seed * 3.7) % 11, dip = !calm && t < 1.6 ? Math.sin((t / 1.6) * Math.PI) : 0;
+    time.current = clock.elapsedTime;
+    const age = time.current - touched.current;
+    body.current!.position.y = age < 1.1 && !calm ? Math.sin((age / 1.1) * Math.PI) * 0.35 : 0;          // a surprised little jump
     if (neck.current) neck.current.rotation.x = damp(neck.current.rotation.x, dip * 1.75, 9, Math.min(dt, 0.05));
   });
-  return <group position={bird.at} rotation-y={bird.turn} scale={bird.size}>
+  return <group position={bird.at} rotation-y={bird.turn} scale={bird.size}><Touch id="egret" onTouch={() => { touched.current = time.current; }}><group ref={body}>
+    <mesh position-y={0.35}><sphereGeometry args={[0.3, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
     {[-0.028, 0.028].map((x) => <mesh key={x} position={[x, 0.13, 0]}><cylinderGeometry args={[0.006, 0.006, 0.34, 6]} /><meshToonMaterial color="#3d4250" /></mesh>)}
     <group position-y={0.36} rotation-x={-0.22}>
       <mesh scale={[0.72, 0.75, 1.6]}><sphereGeometry args={[0.1, 18, 12]} />{WHITE}</mesh>
@@ -250,7 +257,7 @@ function Egret({ bird, seed, calm }: { bird: Bird; seed: number; calm: boolean }
       <mesh position={[0, 0.282, 0.16]} rotation-x={Math.PI / 2}><coneGeometry args={[0.01, 0.11, 8]} /><meshToonMaterial color="#f2a93b" /></mesh>
       {[-1, 1].map((d) => <mesh key={d} position={[d * 0.024, 0.297, 0.095]}><sphereGeometry args={[0.0055, 8, 6]} /><meshBasicMaterial color="#33302e" /></mesh>)}
     </group>
-  </group>;
+  </group></Touch></group>;
 }
 
 export default function RiceField({ stage, calm, grass, rain }: { stage: number; calm: boolean; grass: string; rain: boolean }) {

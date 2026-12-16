@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { isFace, type Face } from "./moods";
 import { PretendStation } from "./pretend";
 import { choosePort, UsbStation } from "./usb";
-import { playFace, playRefusal, playThanks, setNight, setPouring } from "./sounds";
+import { playFace, playRefusal, playTap, playThanks, setNight, setPouring } from "./sounds";
 
 const API = "http://127.0.0.1:8000";
 /** Opened from the internet there is no plant station. The browser is one itself: a pretend plant, or an Arduino on this computer's USB. */
@@ -56,12 +56,13 @@ export type State = {
   season: Season | null;           // season being looked at in the Year tab
   patted: number;
   notice: string | null;
+  entered: boolean;                // past the welcome card
   thanking: boolean;               // the plant is saying thank you
 };
 
 let state: State = {
   connected: false, status: null, receivedAt: 0, face: "boot", preview: null,
-  mode: "garden", stage: 1, points: [], events: [], season: null, patted: 0, notice: null, thanking: false,
+  mode: "garden", stage: 1, points: [], events: [], season: null, patted: 0, notice: null, entered: false, thanking: false,
 };
 const listeners = new Set<() => void>();
 
@@ -232,10 +233,38 @@ export function connect(): () => void {
 }
 
 let noticeTimer = 0;
-export function say(notice: string) {
+export function say(notice: string, seconds = 5) {
   setState({ notice });
   window.clearTimeout(noticeTimer);
-  noticeTimer = window.setTimeout(() => setState({ notice: null }), 5000);
+  noticeTimer = window.setTimeout(() => setState({ notice: null }), seconds * 1000);
+}
+
+/** Small true stories hidden around the farm. */
+const SECRETS = {
+  kite: "Bo kata! That is what Lahore shouts when a kite is cut.",
+  tree: "Trees help my flower. In their shade the soil stays wet for longer.",
+  pigeons: "Lahore's pigeon keepers fly their flocks from the rooftops.",
+  matka: "A matka. Water seeps through the clay and dries off, and that keeps the rest cool.",
+  charpai: "A charpai. The woven top lets the air through on hot nights.",
+  haveli: "An old haveli. Its thick brick walls keep the rooms cooler in summer.",
+  gate: "The old city of Lahore once had thirteen gates. This one is from my imagination.",
+  egret: "Egrets follow the water. They eat insects in the rice field.",
+};
+export type Secret = keyof typeof SECRETS;
+const FOUND = "naweerah-secrets";
+export function discover(id: Secret) {
+  const all = Object.keys(SECRETS);
+  let found: string[] = [];
+  try { found = (JSON.parse(localStorage.getItem(FOUND) ?? "[]") as string[]).filter((x) => all.includes(x)); } catch { /* private window */ }
+  const fresh = !found.includes(id);
+  if (fresh) { found.push(id); try { localStorage.setItem(FOUND, JSON.stringify(found)); } catch { /* private window */ } }
+  playTap();
+  say(SECRETS[id] + (!fresh ? "" : found.length === all.length ? " That was the last secret. Sugoi!" : ` Secret ${found.length} of ${all.length}.`), 7);
+}
+
+/** A new pretend plant, for the tour. The local version keeps its own. */
+export function freshDemo() {
+  if (ONLINE_DEMO && local instanceof PretendStation) follow((tell) => new PretendStation(tell));
 }
 
 export async function requestWater() {

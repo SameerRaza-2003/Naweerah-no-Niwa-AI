@@ -121,6 +121,7 @@ export function playPat() {
 export const playRefusal = () => void speak("refuse");
 /** The flower's own voice. It is not cut off when she speaks. */
 export const playThanks = () => void effect("plant", 1);
+export const playSplash = () => void effect("splash", 0.35);
 export const playTap = () => void effect("tap", 0.16);
 
 async function loop(name: Effect, loud: number, fade: number) {
