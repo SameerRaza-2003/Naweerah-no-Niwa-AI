@@ -33,6 +33,7 @@ h1, h2, h3, p { margin: 0; }
 .card h1 { font-size: 34px; line-height: 1.1; font-weight: 700; }
 .card > p:not(.meaning) { margin: 10px 0 14px; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .card .meaning { font-size: 16px; }
+.card > .what { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 !important; padding: 5px 14px; font-size: 14px !important; font-weight: 700; color: var(--leaf) !important; background: #e8f5ee; border-radius: 99px; }
 .script { font-family: var(--font-script), serif; font-weight: 600; color: var(--pink); }
 .card > .script { margin: 0 0 6px !important; font-size: 36px !important; line-height: 1.8 !important; color: var(--pink) !important; }
 .card small { display: block; margin-top: 12px; font-size: 13px; color: var(--soft); }
@@ -50,6 +51,7 @@ header > * { pointer-events: auto; }
 .brand b { display: block; font-size: 20px; line-height: 1.2; font-weight: 700; }
 .brand .meaning { font-size: 13px; line-height: 1.3; }
 .brand .script { font-size: 29px; line-height: 2; }
+.brand .place strong { display: block; font-weight: 700; color: var(--leaf); }
 .brand .place, .brand .link { grid-column: 1 / -1; }
 .brand .place { padding-top: 8px; font-size: 13px; color: var(--soft); border-top: 1px solid var(--line); }
 .link { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12.5px; color: #9b2c20; }

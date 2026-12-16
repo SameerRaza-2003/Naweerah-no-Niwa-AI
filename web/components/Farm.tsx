@@ -1,9 +1,9 @@
 "use client";
-import { Droplet, Flower2, Settings as Gear, Square, Volume2, VolumeX, Wheat } from "lucide-react";
+import { Droplet, Flower2, Settings as Gear, Sprout, Square, Volume2, VolumeX, Wheat } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
-import { connect, greet, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
+import { connect, greet, maxRun, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
 import Panel, { TABS, type Tab } from "./Panel";
 import Words, { PlantWords } from "./Words";
 
@@ -55,15 +55,16 @@ export default function Farm() {
     {!entered ? <div className="welcome">
       <div className="card">
         <p className="script" lang="ur" dir="rtl">نویرہ</p>
-        <h1>Naweerah</h1>
-        <p className="meaning">flower petal</p>
-        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light, and brings water when it is thirsty.</p>
+        <h1>Naweerah no Niwa</h1>
+        <p className="meaning">Naweerah's Garden</p>
+        <p className="what"><Sprout aria-hidden />AI Smart Irrigation</p>
+        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah, whose name means flower petal, watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
         <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
         <small>She speaks Japanese. You can mute her at any time.</small>
       </div>
     </div> : <>
       <header>
-        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A {mode === "rice" ? "rice field" : "farm"} north of Androon Lahore</p><Link /><DemoSwitch onStart={() => setTab("demo")} /></div>
+        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah no Niwa</b><p className="meaning">Naweerah's Garden</p></div><p className="place"><strong>AI Smart Irrigation</strong>{mode === "rice" ? "Rice field" : "Farm"} north of Androon Lahore</p><Link /><DemoSwitch onStart={() => setTab("demo")} /></div>
         <div className="tools">
           <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
           <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>
@@ -136,11 +137,12 @@ function Controls({ shifted }: { shifted: boolean }) {
   const since = (performance.now() - receivedAt) / 1000;
   const on = live && s!.pump_on;
   const rest = live ? Math.max(0, Math.ceil(s!.cooldown_left - since)) : 0;
-  const seconds = on ? Math.min(10, s!.pump_seconds + since) : 0;
+  const longest = maxRun(s);
+  const seconds = on ? Math.min(longest, s!.pump_seconds + since) : 0;
   return <div className={shifted ? "controls shifted" : "controls"}>
     <button className="primary" onClick={() => void requestWater()} disabled={on || !live}>
       <Droplet aria-hidden />{on ? `${s!.practice ? "Practice run" : "Watering"} ${seconds.toFixed(0)} s` : rest ? `Resting ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}` : "Water now"}
-      {on && <i style={{ width: `${seconds * 10}%` }} />}
+      {on && <i style={{ width: `${(seconds / longest) * 100}%` }} />}
     </button>
     <button className="stop" onClick={() => void stopPump()}><Square aria-hidden />Stop</button>
   </div>;

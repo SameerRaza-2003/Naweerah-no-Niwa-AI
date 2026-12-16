@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
-const STONE = "#c9705a", DEEP = "#a9523f", MARBLE = "#fff6ea", BRICK = "#c97b57", WOOD = "#2f7f78";
+const STONE = "#c9705a", DEEP = "#a9523f", MARBLE = "#fff6ea", BRICK = "#c97b57", WOOD = "#2f7f78", LIT = "#ffd98a";
 type At = [number, number, number];
 
 /** The pointed Mughal arch, standing on the ground line. */
@@ -19,9 +19,9 @@ function archPath<T extends THREE.Path>(p: T, w: number, h: number): T {
   p.closePath();
   return p;
 }
-function Arch({ at, w, h, color }: { at: At; w: number; h: number; color: string }) {
+function Arch({ at, w, h, color, glow }: { at: At; w: number; h: number; color: string; glow?: boolean }) {
   const g = useMemo(() => new THREE.ShapeGeometry(archPath(new THREE.Shape(), w, h), 10), [w, h]);
-  return <mesh geometry={g} position={at}><meshToonMaterial color={color} /></mesh>;
+  return <mesh geometry={g} position={at}>{glow ? <meshBasicMaterial color={color} /> : <meshToonMaterial color={color} />}</mesh>;
 }
 
 const BULB = [[0.8, 0], [0.95, 0.12], [1.03, 0.36], [1, 0.62], [0.82, 0.94], [0.52, 1.2], [0.22, 1.38], [0.07, 1.52], [0.05, 1.72], [0, 1.9]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -76,15 +76,16 @@ function OldCity() {
 }
 
 /** The farmhouse: old brick, a carved wooden balcony and teal shutters. */
-function Haveli() {
+function Haveli({ night }: { night: boolean }) {
+  const pane = night ? LIT : WOOD;                    // someone is home
   return <group position={[-6.5, 0, -14]} rotation-y={0.42}>
     <mesh position-y={1.15}><boxGeometry args={[3.2, 2.3, 2.6]} /><meshToonMaterial color={BRICK} /></mesh>
     {[1.1, 2.3].map((y) => <mesh key={y} position-y={y}><boxGeometry args={[3.36, 0.1, 2.76]} /><meshToonMaterial color="#f6e3c8" /></mesh>)}
     {[-1.5, -0.9, -0.3, 0.3, 0.9, 1.5].map((x) => <mesh key={x} position={[x, 2.45, 1.28]}><boxGeometry args={[0.36, 0.24, 0.1]} /><meshToonMaterial color={BRICK} /></mesh>)}
     <Arch at={[0, 0, 1.32]} w={0.95} h={1.02} color={MARBLE} /><Arch at={[0, 0, 1.34]} w={0.76} h={0.9} color={WOOD} />
     {[-1.08, 1.08].map((x) => <group key={x}>
-      <Arch at={[x, 0.3, 1.32]} w={0.56} h={0.68} color={MARBLE} /><Arch at={[x, 0.34, 1.34]} w={0.42} h={0.56} color={WOOD} />
-      <Arch at={[x, 1.35, 1.32]} w={0.56} h={0.78} color={MARBLE} /><Arch at={[x, 1.39, 1.34]} w={0.42} h={0.66} color={WOOD} />
+      <Arch at={[x, 0.3, 1.32]} w={0.56} h={0.68} color={MARBLE} /><Arch at={[x, 0.34, 1.34]} w={0.42} h={0.56} color={pane} glow={night} />
+      <Arch at={[x, 1.35, 1.32]} w={0.56} h={0.78} color={MARBLE} /><Arch at={[x, 1.39, 1.34]} w={0.42} h={0.66} color={pane} glow={night} />
     </group>)}
     <group position={[0, 1.28, 1.52]}>
       <mesh position-y={0.12}><boxGeometry args={[0.98, 0.24, 0.46]} /><meshToonMaterial color="#8d5638" /></mesh>
@@ -144,5 +145,5 @@ function Kites({ calm }: { calm: boolean }) {
 }
 
 export default function Lahore({ calm, night }: { calm: boolean; night: boolean }) {
-  return <><Mosque /><OldCity /><Haveli /><Gate />{!night && <Kites calm={calm} />}</>;
+  return <><Mosque /><OldCity /><Haveli night={night} /><Gate />{!night && <Kites calm={calm} />}</>;
 }

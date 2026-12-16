@@ -6,8 +6,8 @@ const round = M_PLUS_Rounded_1c({ weight: ["500", "700", "800"], subsets: ["lati
 const nastaliq = Noto_Nastaliq_Urdu({ weight: "600", subsets: ["arabic"], variable: "--font-script" });
 
 export const metadata: Metadata = {
-  title: "Naweerah's farm",
-  description: "A small farm north of Androon Lahore, where a catgirl looks after one flower",
+  title: "Naweerah no Niwa | AI smart irrigation",
+  description: "Naweerah's garden: AI smart irrigation on a small farm north of Androon Lahore, where a catgirl looks after one flower",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

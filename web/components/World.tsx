@@ -8,6 +8,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { nowSeason } from "@/lib/seasons";
 import { currentFace, getState, useStation, type Mode, type Season } from "@/lib/station";
 import Lahore from "./Lahore";
+import Life from "./Life";
 import RiceField, { inPaddy } from "./RiceField";
 
 const LOOK: Record<Season, { grass: string; blade: string; tree: string[]; flowers: string[]; fall: string }> = {
@@ -261,6 +262,7 @@ export default function World({ calm, mode, stage }: { calm: boolean; mode: Mode
     <Meadow season={season} calm={calm} rice={rice} />
     {rice ? <RiceField stage={stage} calm={calm} grass={grass} rain={season === "monsoon"} /> : <Fence />}
     <Lahore calm={calm} night={night} />
+    <Life calm={calm} night={night} wet={season === "monsoon"} rice={rice} />
     <Tree at={[-8.6, 0, -10.5]} size={1.05} kind={0} colors={tree} />
     <Tree at={[9.4, 0, -10.5]} size={1.2} kind={1} colors={tree} />
     <Tree at={[4.9, 0, -19]} size={1.5} kind={2} colors={tree} />
