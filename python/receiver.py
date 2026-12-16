@@ -7,6 +7,7 @@ import time
 from control import DRY_ABOVE, Controller, moisture_percent, soil_label
 
 REC_EVERY_S = 2
+FACES = ("boot", "happy", "dry", "wet", "watering", "cooldown", "hot", "cold", "dark", "error", "offline", "stop", "wink")
 NUMBER = re.compile(r"-?\d+(\.\d+)?$")
 
 
@@ -24,8 +25,10 @@ def parse_line(line: str):
         return ("data" if is_possible(values) else "bad"), values
     if parts[0] == "ERR" and len(parts) == 2:
         return "bad", None
-    if parts[0] == "PUMP" and len(parts) >= 2 and parts[1] in ("0", "1"):
-        return ("pump_on", None) if parts[1] == "1" else ("pump_off", parts[2] if len(parts) > 2 else "done")
+    # PRACTICE means the Arduino went through the motions, but no pump is wired yet
+    if parts[0] in ("PUMP", "PRACTICE") and len(parts) >= 2 and parts[1] in ("0", "1"):
+        kind = parts[0].lower()
+        return (f"{kind}_on", None) if parts[1] == "1" else (f"{kind}_off", parts[2] if len(parts) > 2 else "done")
     if parts[0] == "FACE" and len(parts) == 2 and re.fullmatch(r"[a-z]{2,12}", parts[1]):
         return "face", parts[1]
     return "junk", None
@@ -42,19 +45,31 @@ def threshold_advice(values) -> int:
     return int(values["soil"] > DRY_ABOVE)
 
 
+ARDUINO_MAKERS = {0x2341, 0x2A03, 0x1A86, 0x0403}      # Arduino, and the USB chips on copies
+
+
+def find_arduino():
+    """The port name of a plugged-in Arduino, or None."""
+    from serial.tools import list_ports
+    return next((p.device for p in list_ports.comports() if p.vid in ARDUINO_MAKERS), None)
+
+
 class SerialDevice:
     """The real Arduino on a USB port. Reconnects by itself if unplugged."""
 
     source = "real"
 
-    def __init__(self, port="COM3"):
+    def __init__(self, port=None):
         self.port, self.link, self.buffer = port, None, b""
 
     def read_lines(self):
         import serial
         try:
             if self.link is None:
-                self.link = serial.Serial(self.port, 9600, timeout=0.1, write_timeout=1)
+                port = self.port or find_arduino()      # the number can change after replugging
+                if port is None:
+                    raise serial.SerialException("no Arduino plugged in")
+                self.link = serial.Serial(port, 9600, timeout=0.1, write_timeout=1)
                 self.buffer = b""
             self.buffer += self.link.read(self.link.in_waiting or 1)
         except (serial.SerialException, OSError):
@@ -95,7 +110,9 @@ class Station:
         self.auto = False               # automatic watering starts switched off
         self.reading = self.advice = None
         self.reading_ok = False
+        self.fault = False
         self.face = None
+        self.practice = False           # True once the Arduino says it has no pump yet
         self.was_online = False
         self.last_rec = 0.0
         self.stopping = False           # repeat STOP until the Arduino confirms
@@ -124,22 +141,26 @@ class Station:
             return
         self.control.heard(now)
         if kind == "data":
-            self.reading, self.reading_ok = value, True
+            self.reading, self.reading_ok, self.fault = value, True, False
             self.advice = self.advisor(value)
             self.control.reading(value["soil"], now)
             self.store(now, value, True)
         elif kind == "bad":
-            if self.reading_ok or self.reading is None:
+            if not self.fault:                  # one diary line per fault, not one every 2 s
+                self.fault = True
                 self.event(now, "sensor_error", "The sensor sent a missing or impossible value")
             self.reading_ok, self.advice = False, None
             self.control.bad_reading()
             self.store(now, value, False)
-        elif kind == "pump_on":
+        elif kind in ("pump_on", "practice_on"):
+            self.practice = kind == "practice_on"
             self.control.pump_started(now)
-            self.event(now, "pump_on", "Watering started")
-        elif kind == "pump_off":
-            self.control.pump_stopped(now)
-            self.event(now, "pump_off", value)
+            self.event(now, kind, "Watering started")
+        elif kind in ("pump_off", "practice_off"):
+            self.practice = kind == "practice_off"
+            if self.control.pump_on_since is not None:      # STOP is answered even when nothing ran
+                self.control.pump_stopped(now)
+                self.event(now, kind, value)
         elif kind == "face" and value != self.face:     # repeats are ignored
             self.face = value
             self.publish({"type": "face", "face": value})
@@ -158,7 +179,7 @@ class Station:
                 if self.control.pump_on_since is not None:
                     # The Arduino stops the pump itself when the link is lost
                     self.control.pump_stopped(now)
-                    self.event(now, "pump_off", "link (assumed)")
+                    self.event(now, "practice_off" if self.practice else "pump_off", "link (assumed)")
             self.publish({"type": "status", "status": self.status()})
         why = self.control.must_stop(now)
         if self.control.pump_on_since is None:
@@ -171,6 +192,7 @@ class Station:
         if now - self.last_rec >= REC_EVERY_S:
             self.last_rec = now
             self.device.send(f"REC,{self.advice or 0}")
+            self.device.send(f"DEMO,{int(self.control.demo)}")
             if self.auto and self.advice:
                 self.request_water("automatic")
 
@@ -198,6 +220,13 @@ class Station:
             self.event(now, "manual_stop", who)
             return sent
 
+    def show(self, face):
+        """Try a face on the OLED for a moment (None = back to normal). Never moves the pump."""
+        with self.lock:
+            if not self.control.online(self.clock()) or self.control.pump_on_since is not None:
+                return False
+            return self.device.send(f"SHOW,{'abcdefghijklm'[FACES.index(face)] if face else '-'}")
+
     def set_auto(self, on):
         with self.lock:
             self.auto = on
@@ -206,7 +235,7 @@ class Station:
     # ----- helpers -----
     def store(self, now, values, valid):
         self.db.add_reading(now, values, valid, self.advice,
-                            self.control.pump_on_since is not None, self.device.source)
+                            self.control.pump_on_since is not None and not self.practice, self.device.source)
 
     def event(self, now, kind, detail):
         self.publish({"type": "event", "event": self.db.add_event(now, kind, detail, self.device.source)})
@@ -227,4 +256,5 @@ class Station:
                 "pump_seconds": round(now - started, 1) if started is not None else 0,
                 "cooldown_left": round(self.control.cooldown_left(now)),
                 "auto": self.auto, "demo": self.control.demo, "face": self.face,
+                "practice": self.practice,
             }

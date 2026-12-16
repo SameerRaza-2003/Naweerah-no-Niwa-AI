@@ -123,7 +123,7 @@ function Leaves({ at, turn, refs, from, geo, mat, size }: { at: number; turn: nu
 function Ink() { return <meshBasicMaterial color="#4b2a24" />; }
 
 function PotFace({ face }: { face: string }) {
-  const closed = ["happy", "wink", "watering"].includes(face) ? "up" : ["dark", "cooldown"].includes(face) ? "down" : null;
+  const closed = face === "wink" ? "up" : face === "dark" ? "down" : null;
   const sad = ["dry", "hot", "cold", "error", "offline"].includes(face);
   const open = face === "watering" || face === "boot";
   return <group position={[0, 0.25, 0.32]} rotation-x={-0.2} scale={1.35}>

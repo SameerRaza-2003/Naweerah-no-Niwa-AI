@@ -1,17 +1,18 @@
 "use client";
+import { Droplet, Settings as Gear, Square, Volume2, VolumeX } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
-import { MOODS } from "@/lib/moods";
-import { playFace, playPop, setVolume, startSound } from "@/lib/sounds";
-import { connect, currentFace, getState, requestWater, stopPump, useStation } from "@/lib/station";
+import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
+import { connect, greet, requestWater, stopPump, useStation } from "@/lib/station";
 import Panel, { TABS, type Tab } from "./Panel";
+import Words from "./Words";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
 type Settings = { volume: number; muted: boolean; calm: boolean; flat: boolean };
 const KEY = "naweerah-settings";
 function loadSettings(): Settings {
-  const base = { volume: 0.6, muted: false, calm: window.matchMedia("(prefers-reduced-motion: reduce)").matches, flat: false };
+  const base = { volume: 0.7, muted: false, calm: window.matchMedia("(prefers-reduced-motion: reduce)").matches, flat: false };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return base; }
 }
 
@@ -22,22 +23,23 @@ export default function Farm() {
   const [tab, setTab] = useState<Tab | null>(null);
   const [menu, setMenu] = useState(false);
 
-  useEffect(() => { setSettings(loadSettings()); return connect(); }, []);
+  useEffect(() => { setSettings(loadSettings()); preloadSounds(); return connect(); }, []);
   useEffect(() => {
     if (!settings) return;
     setVolume(settings.volume, settings.muted);
     try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window */ }
   }, [settings]);
   const onLoaded = useCallback(() => setLoaded(true), []);
-  const onPlant = useCallback(() => { playPop(); setTab("live"); }, []);
+  const onPlant = useCallback(() => { playTap(); setTab("live"); }, []);
   if (!settings) return null;
 
   const change = (c: Partial<Settings>) => setSettings({ ...settings, ...c });
+  const awake = loaded || settings.flat;
   const enter = () => {
     startSound();
     setVolume(settings.volume, settings.muted);
     setEntered(true);
-    playFace(currentFace(getState()) === "offline" ? "offline" : "boot", true);
+    greet();
   };
 
   return <main className={settings.calm ? "farm calm" : "farm"}>
@@ -45,25 +47,26 @@ export default function Farm() {
 
     {!entered ? <div className="welcome">
       <div className="card">
-        <p className="eyebrow">Smart irrigation helper</p>
         <h1>Naweerah</h1>
-        <p>A little catgirl who looks after one very important plant.</p>
-        <button className="primary" onClick={enter} disabled={!loaded && !settings.flat}>{loaded || settings.flat ? "Say hi to Naweerah 🐾" : "Waking her up..."}</button>
-        <small>Turns on her voice. You can mute her any time.</small>
+        <p className="meaning">flower petal, flower bird</p>
+        <p>She is named after what she protects. She watches the soil, the air and the light, and brings water when her flower is thirsty.</p>
+        <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
+        <small>She speaks Japanese. You can mute her at any time.</small>
       </div>
     </div> : <>
-      <header><div className="brand"><b>Naweerah</b><Link /></div>
+      <header>
+        <div className="brand"><b>Naweerah</b><p className="meaning">flower petal, flower bird</p><Link /></div>
         <div className="tools">
-          <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? "🔇" : "🔊"}</button>
-          <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings">⚙️</button>
+          <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
+          <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>
           {menu && <div className="menu">
-            <label>Volume<input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => change({ volume: +e.target.value, muted: false })} onPointerUp={() => playFace("wink", true)} /></label>
+            <label>Volume<input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => change({ volume: +e.target.value, muted: false })} onPointerUp={playTap} /></label>
             <label><input type="checkbox" checked={settings.calm} onChange={(e) => change({ calm: e.target.checked })} /> Less motion</label>
             <label><input type="checkbox" checked={settings.flat} onChange={(e) => change({ flat: e.target.checked })} /> Simple 2D view</label>
           </div>}
         </div>
       </header>
-      <nav aria-label="Panels">{TABS.map((t) => <button key={t.id} aria-pressed={tab === t.id} onClick={() => { playPop(); setTab(tab === t.id ? null : t.id); }}><span aria-hidden>{t.icon}</span>{t.name}</button>)}</nav>
+      <nav aria-label="Panels">{TABS.map(({ id, Icon, name }) => <button key={id} aria-pressed={tab === id} onClick={() => { playTap(); setTab(tab === id ? null : id); }}><Icon aria-hidden />{name}</button>)}</nav>
       {tab && <Panel tab={tab} onClose={() => setTab(null)} />}
       <Controls shifted={tab !== null} />
     </>}
@@ -75,7 +78,7 @@ function Link() {
   const status = useStation((s) => s.status);
   const online = connected && status?.online;
   const text = !connected ? "Plant station is not running" : !online ? "Arduino not connected" : status.source === "sim" ? "Pretend Arduino" : "Live from the Arduino";
-  return <span className={online ? "link on" : "link"}>{text}</span>;
+  return <span className={!online ? "link" : status.source === "sim" ? "link sim" : "link on"}>{text}</span>;
 }
 
 function Controls({ shifted }: { shifted: boolean }) {
@@ -91,16 +94,14 @@ function Controls({ shifted }: { shifted: boolean }) {
   const seconds = on ? Math.min(10, s!.pump_seconds + since) : 0;
   return <div className={shifted ? "controls shifted" : "controls"}>
     <button className="primary" onClick={() => void requestWater()} disabled={on || !live}>
-      {on ? `Watering... ${seconds.toFixed(0)} s` : rest ? `Resting ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}` : "Water now 💧"}
+      <Droplet aria-hidden />{on ? `${s!.practice ? "Practice run" : "Watering"} ${seconds.toFixed(0)} s` : rest ? `Resting ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}` : "Water now"}
       {on && <i style={{ width: `${seconds * 10}%` }} />}
     </button>
-    <button className="stop" onClick={() => void stopPump()}>STOP</button>
+    <button className="stop" onClick={() => void stopPump()}><Square aria-hidden />Stop</button>
   </div>;
 }
 
 /** For slow computers: a still picture of the farm with her words on top. */
 function Flat({ ready }: { ready: boolean }) {
-  const mood = MOODS[useStation(currentFace)];
-  const notice = useStation((s) => s.notice);
-  return <div className="flat">{ready && <div className="bubble" role="status"><strong>{notice ? "Nya!" : mood.says} <span aria-hidden>{mood.emote}</span></strong><span>{notice ?? mood.plain}</span></div>}</div>;
+  return <div className="flat">{ready && <Words />}</div>;
 }

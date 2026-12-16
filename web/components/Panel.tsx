@@ -1,21 +1,22 @@
 "use client";
+import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, Smile, TriangleAlert, Unplug, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FACES, MOODS } from "@/lib/moods";
-import { API, setAuto, setPreview, setState, useStation, type Day, type LogEvent } from "@/lib/station";
+import { API, live, setAuto, setPreview, setState, useStation, type Day, type LogEvent } from "@/lib/station";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 
 export type Tab = "live" | "why" | "log" | "year" | "moods";
-export const TABS: { id: Tab; icon: string; name: string }[] = [
-  { id: "live", icon: "🌱", name: "Live" },
-  { id: "why", icon: "🧠", name: "Why?" },
-  { id: "log", icon: "📖", name: "Diary" },
-  { id: "year", icon: "🌸", name: "Year" },
-  { id: "moods", icon: "😺", name: "Moods" },
+export const TABS: { id: Tab; Icon: LucideIcon; name: string }[] = [
+  { id: "live", Icon: Activity, name: "Live" },
+  { id: "why", Icon: Scale, name: "Why?" },
+  { id: "log", Icon: BookOpen, name: "Diary" },
+  { id: "year", Icon: Flower2, name: "Year" },
+  { id: "moods", Icon: Smile, name: "Moods" },
 ];
 
 export default function Panel({ tab, onClose }: { tab: Tab; onClose: () => void }) {
   return <aside className="panel" aria-label={TABS.find((t) => t.id === tab)!.name}>
-    <button className="close" onClick={onClose} aria-label="Close panel">×</button>
+    <button className="close" onClick={onClose} aria-label="Close panel"><X aria-hidden /></button>
     {tab === "live" && <Live />}
     {tab === "why" && <Why />}
     {tab === "log" && <Diary />}
@@ -32,8 +33,8 @@ function Live() {
   return <>
     <h2>How is the plant?</h2>
     {status?.source === "sim" && <p className="stamp">Pretend Arduino. These are not real readings.</p>}
-    {!live && <p className="warn">⚠ Offline. {points.length ? "These are the last readings I have." : "No readings yet."}</p>}
-    {live && status && !status.reading_ok && <p className="warn">⚠ Sensor error. Watering is blocked, and the lines below are the last good readings.</p>}
+    {!live && <p className="warn"><TriangleAlert aria-hidden />Offline. {points.length ? "These are the last readings I have." : "No readings yet."}</p>}
+    {live && status && !status.reading_ok && <p className="warn"><TriangleAlert aria-hidden />Sensor error. Watering is blocked, and the lines below are the last good readings.</p>}
     {live && status?.soil_label && <div className={`soil ${status.soil_label}`}>
       <span>Soil is</span><b>{{ DRY: "Dry", OK: "Just right", WET: "Too wet" }[status.soil_label]}</b>
       <meter min={0} max={100} value={status.moisture ?? 0} aria-label="Moisture" /><small>{status.moisture?.toFixed(0)}% between dry air and water</small>
@@ -58,7 +59,7 @@ function Why() {
       <p>It only gives an opinion. Right now it is a simple dry or not-dry rule, until the AI model is trained on real soil.</p>
     </div>
     <div className={`vote ${live && s.may_water ? "yes" : "no"}`}>
-      <h3>2. The safety rules say</h3><b>{live && s.may_water ? "✓ Watering is allowed" : s?.pump_on && live ? "💦 Watering now" : "✋ Not now"}</b>
+      <h3>2. The safety rules say</h3><b>{live && s.may_water ? <><Check aria-hidden />Watering is allowed</> : s?.pump_on && live ? <><Droplet aria-hidden />Watering now</> : <><CirclePause aria-hidden />Not now</>}</b>
       <p>{live ? s.reason : "The plant station is not connected"}.</p>
     </div>
     <ul className="rules">
@@ -72,28 +73,30 @@ function Why() {
   </>;
 }
 
-const STOP_REASONS: Record<string, string> = { done: "finished", limit: "reached the 10 second limit", button: "stopped with the button", link: "lost the laptop link", "link (assumed)": "lost the link", error: "sensor error" };
+const STOP_REASONS: Record<string, string> = { done: "finished", stop: "stopped by hand", limit: "reached the 10 second limit", button: "stopped with the button", link: "lost the laptop link", "link (assumed)": "lost the link", error: "sensor error" };
 const WHO: Record<string, string> = { website: "you, on this website", automatic: "automatic watering" };
-function entry(e: LogEvent): [string, string] {
+function entry(e: LogEvent): [LucideIcon, string] {
   switch (e.kind) {
-    case "pump_request": return ["🙋", `Water requested by ${WHO[e.detail] ?? e.detail}`];
-    case "pump_on": return ["💦", "Watering started"];
-    case "pump_off": return ["🌿", `Watering ended: ${STOP_REASONS[e.detail] ?? e.detail}`];
-    case "manual_stop": return ["✋", `STOP pressed by ${WHO[e.detail] ?? e.detail}`];
-    case "refused": return ["🙅", `Watering refused: ${e.detail}`];
-    case "sensor_error": return ["⚠️", e.detail];
-    case "auto": return ["🤖", `Automatic watering turned ${e.detail}`];
-    case "online": return ["🔌", e.detail];
-    case "offline": return ["❓", e.detail];
-    default: return ["🐾", e.detail];
+    case "pump_request": return [Hand, `Water requested by ${WHO[e.detail] ?? e.detail}`];
+    case "pump_on": return [Droplet, "Watering started"];
+    case "practice_on": return [Droplet, "Practice run started. No pump is connected yet."];
+    case "practice_off": return [Leaf, `Practice run ended: ${STOP_REASONS[e.detail] ?? e.detail}`];
+    case "pump_off": return [Leaf, `Watering ended: ${STOP_REASONS[e.detail] ?? e.detail}`];
+    case "manual_stop": return [Hand, `STOP pressed by ${WHO[e.detail] ?? e.detail}`];
+    case "refused": return [CirclePause, `Watering refused: ${e.detail}`];
+    case "sensor_error": return [TriangleAlert, e.detail];
+    case "auto": return [Bot, `Automatic watering turned ${e.detail}`];
+    case "online": return [Plug, e.detail];
+    case "offline": return [Unplug, e.detail];
+    default: return [CircleAlert, e.detail];
   }
 }
 function Diary() {
   const events = useStation((s) => s.events);
   return <>
     <h2>Naweerah&apos;s diary</h2>
-    {events.length === 0 && <p className="hint">Nothing yet, nya.</p>}
-    <ol className="diary">{events.map((e, i) => { const [icon, text] = entry(e); return <li key={`${e.ts}-${e.kind}-${i}`}><span aria-hidden>{icon}</span><div>{text}<time>{new Date(e.ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" })}</time></div></li>; })}</ol>
+    {events.length === 0 && <p className="hint">Nothing yet.</p>}
+    <ol className="diary">{events.map((e, i) => { const [Icon, text] = entry(e); return <li key={`${e.ts}-${e.kind}-${i}`}><Icon aria-hidden /><div>{text}<time>{new Date(e.ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" })}</time></div></li>; })}</ol>
   </>;
 }
 
@@ -110,19 +113,20 @@ function Year() {
   return <>
     <h2>A year in Islamabad</h2>
     <p className="stamp">Simulated year. The sensors only started in December 2026.</p>
-    {failed && !data && <p className="warn">⚠ The plant station is not running, so I have no statistics to show.</p>}
+    {failed && !data && <p className="warn"><TriangleAlert aria-hidden />The plant station is not running, so I have no statistics to show.</p>}
     {data && <><YearFlower days={data.simulated} real={data.real} /><h3>Season by season</h3><SeasonBars days={data.simulated} real={data.real} /><h3>Water jar</h3><WaterJar days={data.simulated} /></>}
   </>;
 }
 
 function Moods() {
   const preview = useStation((s) => s.preview);
+  const both = useStation(live);
   useEffect(() => () => setPreview(null), []);
   return <>
     <h2>Her moods</h2>
-    <p className="hint">Just for fun. This only changes the website, never the pump or the OLED.</p>
+    <p className="hint">{both ? "Pick one and watch the OLED change with her. It never moves the pump, and ends by itself after 30 seconds." : "The Arduino is not connected, so only the website changes."}</p>
     <div className="moods">{FACES.map((f) => <button key={f} aria-pressed={preview === f} onClick={() => setPreview(preview === f ? null : f)}>
-      <span aria-hidden>{MOODS[f].emote}</span>{f[0].toUpperCase() + f.slice(1)}</button>)}</div>
+      <b>{f[0].toUpperCase() + f.slice(1)}</b><span>{MOODS[f].says}</span></button>)}</div>
     {preview && <button className="soft" onClick={() => setPreview(null)}>Back to the real plant</button>}
   </>;
 }

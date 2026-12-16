@@ -16,14 +16,15 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | Live sensors with faces | Soil and light work. **DHT22 is faulty or miswired**: first 125 C / 100 %, then a steady 68 C / 10 %. Check whether it is physically hot before powering it for long |
 | Python station (`python/`) | Works with the pretend and the real Arduino. Tests pass |
 | Simulated year, season statistics | Done |
-| Website (`web/`) | Done and checked with the pretend Arduino: moods, sounds, watering, cooldown, STOP, lost link, panels, seasons. Also shows the real Arduino live |
+| Website (`web/`) | Done. Real Japanese voice lines, same words as the OLED. Trying a mood changes the OLED too. Uses the real Arduino by itself when plugged in |
+| Pump rules in the firmware | Done and timed on the real board as a practice run (10 s limit, rest, STOP, lost link). `PUMP_FITTED` is `false`, so D7 is never touched |
 | LEDs and buzzer | Skipped on purpose |
-| Button (D10), relay (D7), pump | In hand, **not wired, and the firmware ignores `CMD,PUMP` / `CMD,STOP` until they are added** |
+| Button (D10), relay (D7), pump | In hand, **not wired**. Set `PUMP_FITTED` to `true` only after the relay level (`RELAY_ON`) is checked |
 | Trained AI model | Not started. Needs real soil readings. Advice is a plain threshold rule until then |
 
-**Next actions, in order:** fix the DHT22, upload the newest `firmware/naweerah` (it rejects anything above 60 C), button on D10, relay, pump.
+**Next actions, in order:** fix the DHT22 wiring (the board reports `ERR,range`, which blocks watering on purpose), button on D10, relay, pump.
 
-Run everything with `.\start.ps1` (pretend) or `.\start.ps1 -Real`, then open http://localhost:3000. After changing the website, delete `web\.next` so it is rebuilt.
+Run everything with `.\start.ps1` (add `-Pretend`, `-Demo` or `-Build`), then open http://localhost:3000. The user has IDM: never let a browser request audio or zip files, or it floods them with pop-ups.
 
 ## 3. Wiring as built
 

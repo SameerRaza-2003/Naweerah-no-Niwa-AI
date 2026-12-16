@@ -6,15 +6,17 @@ readings and guards the pump, and a 3D website shows how the plant feels.
 ```powershell
 python -m venv .venv                                   # first time only
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\start.ps1                                            # pretend Arduino
-.\start.ps1 -Real                                      # real Arduino on COM3
+.\start.ps1                                            # real Arduino if plugged in, else a pretend one
+.\start.ps1 -Pretend                                   # always the pretend one
+.\start.ps1 -Demo                                      # 30 s rest between waterings, for showing
 ```
 
 Then open http://localhost:3000. If Windows blocks the script, use `powershell -ExecutionPolicy Bypass -File start.ps1`.
+After changing the website's code, add `-Build`. The first start also downloads her voice lines (needs `ffmpeg`).
 
 | Folder | What is inside |
 |---|---|
-| `firmware/naweerah` | Arduino sketch: sensors and Naweerah's faces on the OLED |
+| `firmware/naweerah` | Arduino sketch: sensors, pump rules and Naweerah's faces on the OLED |
 | `python` | Station service, pump safety rules, simulated year, tests |
 | `web` | Next.js website with the 3D farm |
 | `docs` | Plan, calibration and test results |

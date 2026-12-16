@@ -9,6 +9,10 @@ import time
 from control import COOLDOWN_S, DEMO_COOLDOWN_S, DRY_ABOVE, LINK_TIMEOUT_S, MAX_RUN_S, WET_BELOW
 
 
+SHOW_LIMIT_S = 30
+FACES = ("boot", "happy", "dry", "wet", "watering", "cooldown", "hot", "cold", "dark", "error", "offline", "stop", "wink")
+
+
 class FakeDevice:
     source = "sim"
 
@@ -24,6 +28,7 @@ class FakeDevice:
         self.last_heard = clock()
         self.last_data = self.last_step = clock()
         self.face, self.face_sent = None, 0
+        self.shown, self.shown_at = None, 0     # a face being tried out
         self.out = []
 
     def send(self, line):
@@ -31,12 +36,19 @@ class FakeDevice:
             return False
         now = self.last_heard = self.clock()
         if line == "CMD,STOP":
-            self.pouting_until = now + 4
-            self._stop("button" if self.pump_since is None else "done", now)
+            self.pouting_until, self.shown = now + 4, None
+            if self.pump_since is None:
+                self.out.append("PUMP,0,stop")
+            self._stop("stop", now)
+        elif line.startswith("DEMO,"):
+            self.cooldown = DEMO_COOLDOWN_S if line[5:] == "1" else COOLDOWN_S
+        elif line.startswith("SHOW,") and self.pump_since is None:
+            at = "abcdefghijklm".find(line[5:])
+            self.shown, self.shown_at = (FACES[at] if at >= 0 else None), now
         elif line == "CMD,PUMP":
             resting = self.last_stop is not None and now - self.last_stop < self.cooldown
             if self.pump_since is None and not resting and not self.broken:
-                self.pump_since = now
+                self.pump_since, self.shown = now, None
                 self.out.append("PUMP,1")
         return True
 
@@ -78,6 +90,8 @@ class FakeDevice:
         self.last_stop = now
 
     def _face(self, now):
+        if self.shown and now - self.shown_at < SHOW_LIMIT_S:
+            return self.shown
         if self.broken:
             return "error"
         if now < self.pouting_until:

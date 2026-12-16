@@ -39,6 +39,9 @@ class Database:
         self.con = sqlite3.connect(path, check_same_thread=False)
         self.con.row_factory = sqlite3.Row
         self.con.executescript(SCHEMA)
+        # Readings saved before the limits were tightened (bad wiring gave 68 C and 125 C)
+        with self.con:
+            self.con.execute("UPDATE readings SET valid = 0 WHERE valid = 1 AND (temp < -10 OR temp > 60)")
 
     def add_reading(self, ts, reading, valid, advice, pump_on, source):
         values = reading or {}

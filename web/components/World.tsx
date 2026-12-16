@@ -16,6 +16,13 @@ const LOOK: Record<Season, { grass: string; blade: string; tree: string[]; flowe
   winter:  { grass: "#a3db90", blade: "#7cc47a", tree: ["#f4fbff", "#dff0f7", "#cfe6ee"], flowers: ["#ffffff", "#ffc4dc", "#cfe4ff", "#fff3c4"], fall: "#ffffff" },
 };
 
+// Cartoon shading with three soft steps in place of the usual hard light/dark edge
+THREE.ShaderChunk.gradientmap_pars_fragment = `
+vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
+  float d = dot( normal, lightDirection );
+  return vec3( 0.62 + 0.2 * smoothstep( -0.15, 0.1, d ) + 0.18 * smoothstep( 0.35, 0.6, d ) );
+}`;
+
 function random(seed: number) {
   return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
 }
@@ -108,7 +115,7 @@ function Clouds({ calm }: { calm: boolean }) {
   </group>;
 }
 
-const BLADES = 5200, FLOWERS = 170;
+const BLADES = 26000, FLOWERS = 210;
 
 function Meadow({ season, calm }: { season: Season; calm: boolean }) {
   const look = LOOK[season];
@@ -117,7 +124,7 @@ function Meadow({ season, calm }: { season: Season; calm: boolean }) {
   const centres = useRef<THREE.InstancedMesh>(null);
   const time = useMemo(() => ({ value: 0 }), []);
 
-  const bladeGeo = useMemo(() => { const g = new THREE.ConeGeometry(0.022, 0.2, 3); g.translate(0, 0.1, 0); return g; }, []);
+  const bladeGeo = useMemo(() => { const g = new THREE.ConeGeometry(0.017, 0.17, 3); g.translate(0, 0.085, 0); return g; }, []);
   const petalGeo = useMemo(() => mergeGeometries(Array.from({ length: 5 }, (_, i) => {
     const g = new THREE.SphereGeometry(0.045, 8, 6);
     g.scale(1, 0.35, 0.75); g.translate(0.052, 0, 0); g.rotateY((i / 5) * Math.PI * 2);
@@ -127,22 +134,26 @@ function Meadow({ season, calm }: { season: Season; calm: boolean }) {
     const m = new THREE.MeshLambertMaterial();
     m.onBeforeCompile = (s) => {                                   // a soft breeze
       s.uniforms.time = time;
-      s.vertexShader = "uniform float time;\n" + s.vertexShader.replace("#include <begin_vertex>",
-        "#include <begin_vertex>\n vec4 w = instanceMatrix * vec4(0., 0., 0., 1.); transformed.x += sin(time * 1.6 + w.x * 1.3 + w.z) * .17 * position.y;");
+      s.vertexShader = "uniform float time;\nvarying float tip;\n" + s.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n vec4 w = instanceMatrix * vec4(0., 0., 0., 1.); transformed.x += sin(time * 1.6 + w.x * 1.3 + w.z) * .2 * position.y; tip = position.y / .17;");
+      s.fragmentShader = "varying float tip;\n" + s.fragmentShader
+        .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= mix(1., 1.12, tip);")     // darker at the root
+        .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);");
     };
     return m;
   }, [time]);
 
   useEffect(() => {
-    const r = random(21), o = new THREE.Object3D(), c = new THREE.Color();
+    const r = random(21), o = new THREE.Object3D(), c = new THREE.Color(), tipColor = new THREE.Color();
     for (let i = 0; i < BLADES; i++) {
-      const a = r() * Math.PI * 2, d = 0.4 + Math.sqrt(r()) * 10.5;
+      const a = r() * Math.PI * 2, d = 0.3 + Math.pow(r(), 0.62) * 12;
       o.position.set(Math.cos(a) * d, 0, Math.sin(a) * d - 2.5);
       o.rotation.set((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.5);
-      o.scale.setScalar(0.45 + r() * 0.75);
+      const patch = 0.75 + 0.35 * Math.sin(o.position.x * 1.7) * Math.cos(o.position.z * 1.3);
+      o.scale.setScalar((0.4 + r() * 0.75) * patch);
       o.updateMatrix();
       blades.current!.setMatrixAt(i, o.matrix);
-      blades.current!.setColorAt(i, c.set(look.blade).offsetHSL(0, 0, (r() - 0.5) * 0.12));
+      blades.current!.setColorAt(i, c.set(look.grass).lerp(tipColor.set(look.blade), 0.5 + r() * 0.3));
     }
     for (let i = 0; i < FLOWERS; i++) {
       const a = r() * Math.PI * 2, d = 2.3 + Math.sqrt(r()) * 7;
@@ -175,12 +186,28 @@ function Meadow({ season, calm }: { season: Season; calm: boolean }) {
   </>;
 }
 
-const PUFFS = [[0, 1.9, 0, 0.85], [-0.6, 1.55, 0.15, 0.6], [0.62, 1.6, 0.1, 0.62], [0.1, 2.45, -0.1, 0.55], [0.1, 1.5, 0.5, 0.5]];
-function Tree({ at, size, colors }: { at: [number, number, number]; size: number; colors: string[] }) {
-  return <group position={at} scale={size}>
-    <mesh position-y={0.7}><cylinderGeometry args={[0.12, 0.2, 1.4, 8]} /><meshToonMaterial color="#9a6a48" /></mesh>
-    {PUFFS.map(([x, y, z, s], i) => (
-      <mesh key={i} position={[x, y, z]} scale={s}><icosahedronGeometry args={[1, 3]} /><meshToonMaterial color={colors[i % colors.length]} /></mesh>))}
+/** One rounded crown made of many small tufts, lighter towards the top. */
+function makeCrown(seed: number) {
+  const r = random(seed), tufts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 46; i++) {
+    const up = 1 - (i / 45) * 1.75, turn = i * 2.4, round = Math.sqrt(Math.max(0, 1 - up * up));
+    const g = new THREE.IcosahedronGeometry(0.27 + r() * 0.13, 2);
+    g.scale(1, 0.85, 1);
+    g.translate(Math.cos(turn) * round * 0.82, 2.05 + up * 0.78, Math.sin(turn) * round * 0.82);
+    tufts.push(g);
+  }
+  tufts.push(new THREE.IcosahedronGeometry(0.85, 3).translate(0, 2.05, 0));
+  const g = mergeGeometries(tufts.map((t) => (t.index ? t.toNonIndexed() : t)));
+  const p = g.attributes.position, shade = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) shade.fill(0.84 + 0.16 * THREE.MathUtils.smoothstep(p.getY(i), 1.1, 2.7), i * 3, i * 3 + 3);
+  g.setAttribute("color", new THREE.BufferAttribute(shade, 3));
+  return g;
+}
+function Tree({ at, size, colors, kind }: { at: [number, number, number]; size: number; colors: string[]; kind: number }) {
+  const crown = useMemo(() => makeCrown(kind + 11), [kind]);
+  return <group position={at} scale={size} rotation-y={kind}>
+    <mesh position-y={0.7}><cylinderGeometry args={[0.1, 0.17, 1.4, 10]} /><meshToonMaterial color="#8f6547" /></mesh>
+    <mesh geometry={crown}><meshToonMaterial color={colors[kind % colors.length]} vertexColors /></mesh>
   </group>;
 }
 
@@ -221,7 +248,7 @@ function Buildings({ calm }: { calm: boolean }) {
 function Falling({ season }: { season: Season }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const rain = season === "monsoon";
-  const count = rain ? 260 : season === "winter" ? 90 : 60;
+  const count = rain ? 260 : season === "winter" ? 170 : 60;
   const bits = useMemo(() => {
     const r = random(5);
     return Array.from({ length: count }, () => ({ x: (r() - 0.5) * 13, y: r() * 6, z: -6 + r() * 8, v: 0.75 + r() * 0.6, p: r() * 6 }));
@@ -240,7 +267,7 @@ function Falling({ season }: { season: Season }) {
     mesh.current!.instanceMatrix.needsUpdate = true;
   });
   return <instancedMesh ref={mesh} args={[undefined, undefined, count]} frustumCulled={false}>
-    {rain ? <boxGeometry args={[0.008, 0.28, 0.008]} /> : season === "winter" ? <icosahedronGeometry args={[0.026, 0]} /> : <circleGeometry args={[0.05, 5]} />}
+    {rain ? <boxGeometry args={[0.008, 0.28, 0.008]} /> : season === "winter" ? <sphereGeometry args={[0.014, 8, 6]} /> : <circleGeometry args={[0.05, 5]} />}
     <meshBasicMaterial color={LOOK[season].fall} side={THREE.DoubleSide} transparent opacity={rain ? 0.55 : 0.95} />
   </instancedMesh>;
 }
@@ -253,10 +280,10 @@ export default function World({ calm }: { calm: boolean }) {
     <Sky /><Lights /><Clouds calm={calm} />
     <Meadow season={season} calm={calm} />
     <Buildings calm={calm} />
-    <Tree at={[-4.1, 0, -10.5]} size={1.05} colors={tree} />
-    <Tree at={[5.1, 0, -12]} size={1.2} colors={tree} />
-    <Tree at={[10.5, 0, -15]} size={1.5} colors={tree} />
-    <Tree at={[-11, 0, -14]} size={1.5} colors={tree} />
+    <Tree at={[-4.1, 0, -10.5]} size={1.05} kind={0} colors={tree} />
+    <Tree at={[5.1, 0, -12]} size={1.2} kind={1} colors={tree} />
+    <Tree at={[10.5, 0, -15]} size={1.5} kind={2} colors={tree} />
+    <Tree at={[-11, 0, -14]} size={1.5} kind={3} colors={tree} />
     {!calm && <Falling key={season} season={season} />}
   </>;
 }

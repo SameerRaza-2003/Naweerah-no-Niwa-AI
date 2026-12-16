@@ -115,11 +115,11 @@ export function SeasonBars({ days, real }: { days: Day[]; real: Day[] }) {
     <div className="chips" role="group" aria-label="What to compare">
       {MEASURES.map((x) => <button key={x.id} aria-pressed={x.id === which} onClick={() => setWhich(x.id)}>{x.name}</button>)}
     </div>
-    <p className="hint">Tap a season to change the farm, nya!</p>
+    <p className="hint">Tap a season to see the farm change.</p>
     <div className="bars">
       {rows.map((r) => <button key={r.id} className={(chosen ?? now) === r.id ? "bar on" : "bar"} aria-pressed={chosen === r.id} onClick={() => pickSeason(r.id)}
         title={`${r.name}, ${r.months}: ${r.value.toFixed(m.digits)}${m.unit} (simulated average)`}>
-        <span>{r.icon} {r.name}{r.id === now && <em>now</em>}</span>
+        <span><r.Icon aria-hidden /> {r.name}{r.id === now && <em>now</em>}</span>
         <i><b style={{ width: `${(r.value / top) * 100}%` }} />{r.real !== null && <u style={{ left: `${(r.real / top) * 100}%` }} title={`Real average: ${r.real.toFixed(m.digits)}${m.unit}`} />}</i>
         <strong>{r.value.toFixed(m.digits)}{m.unit}</strong>
       </button>)}

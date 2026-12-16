@@ -1,163 +1,167 @@
-// Naweerah's voice and sound effects, all made in code with Web Audio (no audio files).
-// A "nya" is a buzzing source pushed through moving filters, the way a mouth shapes sound.
-import type { Face } from "./moods";
+// Naweerah's voice and the farm's sounds. Everything is a real recording (see web/sounds/CREDITS.md).
+import { FACES, type Face } from "./moods";
+
+const VOICES = [...FACES, "pat1", "pat2", "refuse"] as const;
+const EFFECTS = ["mew", "kitten", "purr", "purr-sleepy", "water", "splash", "birds", "crickets", "tap"] as const;
+type Voice = (typeof VOICES)[number];
+type Effect = (typeof EFFECTS)[number];
 
 let ctx: AudioContext | null = null;
 let master: GainNode;
-let noise: AudioBuffer;
-let volume = 0.6;
+let volume = 0.7;
 let muted = false;
-let pouring: { stop: () => void } | null = null;
+let speaking: { gain: GainNode; src: AudioBufferSourceNode } | null = null;
+let turn = 0;                                    // only the newest line may start
 let pourWanted = false;
-let lastPlayed = 0;
+let night = false;
+let files: Promise<Record<string, string>> | null = null;
+const buffers = new Map<string, Promise<AudioBuffer | null>>();
+const loops = new Map<Effect, { gain: GainNode; stop: () => void }>();
 
+/** Fetch everything while the welcome card is showing, so the first hello is instant. */
+export function preloadSounds() {
+  files ??= fetch("/sound").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  return files;
+}
+function buffer(name: string) {
+  let b = buffers.get(name);
+  if (!b) {
+    b = preloadSounds()
+      .then((all) => (all[name] ? ctx!.decodeAudioData(Uint8Array.from(atob(all[name]), (c) => c.charCodeAt(0)).buffer) : null))
+      .catch(() => null);
+    buffers.set(name, b);
+  }
+  return b;
+}
+
+/** Browsers only allow sound after a click, so this runs from the welcome button. */
 export function startSound() {
   if (!ctx) {
     ctx = new AudioContext();
-    const squash = ctx.createDynamicsCompressor();
     master = ctx.createGain();
-    master.connect(squash).connect(ctx.destination);
-    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    applyVolume();
+    master.gain.value = muted ? 0 : volume;
+    const guard = ctx.createDynamicsCompressor();          // stops voice + water from clipping
+    guard.threshold.value = -8; guard.ratio.value = 6; guard.attack.value = 0.003; guard.release.value = 0.2;
+    master.connect(guard).connect(ctx.destination);
+    for (const name of [...VOICES, ...EFFECTS]) void buffer(name);
+    ambience();
+    if (pourWanted) void loop("water", 0.5, 0.25);
   }
   void ctx.resume();
-  if (pourWanted) setPouring(true);
 }
 
-function applyVolume() {
-  if (ctx) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03);
-}
 export function setVolume(value: number, mute: boolean) {
   volume = value;
   muted = mute;
-  applyVolume();
+  if (ctx) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03);
 }
 
-type Path = [time: number, value: number][];
-function follow(param: AudioParam, path: Path, at: number, scale = 1) {
-  param.setValueAtTime(path[0][1] * scale, at);
-  for (const [t, v] of path.slice(1)) param.linearRampToValueAtTime(v * scale, at + t);
-}
-
-/** pitch, mouth shape (two formants) and loudness over time, in seconds and Hz */
-function voice(delay: number, length: number, pitch: Path, f1: Path, f2: Path, loud = 0.5, wobble = 12) {
+async function effect(name: Effect, loud: number, delay = 0, length = 0) {
   if (!ctx) return;
   const at = ctx.currentTime + delay;
-  const buzz = ctx.createOscillator();
-  buzz.type = "sawtooth";
-  follow(buzz.frequency, pitch, at);
-  const vibrato = ctx.createOscillator();
-  const depth = ctx.createGain();
-  vibrato.frequency.value = 6.5;
-  depth.gain.value = wobble;
-  vibrato.connect(depth).connect(buzz.frequency);
-  const out = ctx.createGain();
-  out.gain.setValueAtTime(0.0001, at);
-  out.gain.exponentialRampToValueAtTime(loud, at + 0.04);
-  out.gain.setValueAtTime(loud, at + length * 0.55);
-  out.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  for (const [path, q, gain] of [[f1, 7, 1], [f2, 10, 0.75], [[[0, 3500]] as Path, 9, 0.25]] as [Path, number, number][]) {
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.Q.value = q;
-    follow(filter.frequency, path, at);
-    const g = ctx.createGain();
-    g.gain.value = gain;
-    buzz.connect(filter).connect(g).connect(out);
+  const b = await buffer(name);
+  if (!b) return;
+  const src = ctx.createBufferSource(), gain = ctx.createGain();
+  const from = Math.max(at, ctx.currentTime);
+  src.buffer = b;
+  src.loop = length > b.duration;
+  gain.gain.setValueAtTime(loud, from);
+  if (length) {                                            // fade a long sound in and out
+    gain.gain.setValueAtTime(0.0001, from);
+    gain.gain.linearRampToValueAtTime(loud, from + 0.3);
+    gain.gain.setValueAtTime(loud, from + length - 0.8);
+    gain.gain.linearRampToValueAtTime(0.0001, from + length);
   }
-  out.connect(master);
-  buzz.start(at); vibrato.start(at);
-  buzz.stop(at + length + 0.05); vibrato.stop(at + length + 0.05);
+  src.connect(gain).connect(master);
+  src.start(from);
+  if (length) src.stop(from + length);
 }
 
-/** "nya": closed nose sound, then "ee" sliding to "ah" */
-function nya(delay = 0, base = 620, length = 0.42, bend = 1.25, loud = 0.5) {
-  voice(delay, length,
-    [[0, base * 0.85], [length * 0.3, base * bend], [length, base * (bend > 1 ? 0.95 : bend * 0.8)]],
-    [[0, 300], [0.07, 340], [length * 0.45, 950], [length, 820]],
-    [[0, 1500], [0.07, 2700], [length * 0.45, 1750], [length, 1600]], loud);
-}
-
-function tone(delay: number, hz: number, length: number, loud = 0.16, type: OscillatorType = "sine", to = hz) {
+/** She never talks over herself: a new line gently cuts the old one. */
+async function speak(name: Voice, delay = 0) {
   if (!ctx) return;
+  const mine = ++turn;
+  if (speaking) {
+    speaking.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    speaking.src.stop(ctx.currentTime + 0.15);
+    speaking = null;
+  }
   const at = ctx.currentTime + delay;
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(hz, at);
-  o.frequency.exponentialRampToValueAtTime(to, at + length);
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(loud, at + 0.012);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  o.connect(g).connect(master);
-  o.start(at); o.stop(at + length + 0.02);
-}
-const chime = (delay: number, notes: number[], gap = 0.09) =>
-  notes.forEach((n, i) => { tone(delay + i * gap, n, 0.6, 0.12); tone(delay + i * gap, n * 2, 0.3, 0.04); });
-
-function breath(delay: number, length: number, hz: number, loud = 0.2, to = hz) {
-  if (!ctx) return;
-  const at = ctx.currentTime + delay;
-  const src = ctx.createBufferSource();
-  src.buffer = noise;
-  const f = ctx.createBiquadFilter();
-  f.type = "bandpass"; f.Q.value = 1.4;
-  f.frequency.setValueAtTime(hz, at);
-  f.frequency.exponentialRampToValueAtTime(to, at + length);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.linearRampToValueAtTime(loud, at + length * 0.35);
-  g.gain.linearRampToValueAtTime(0.0001, at + length);
-  src.connect(f).connect(g).connect(master);
-  src.start(at, Math.random()); src.stop(at + length);
+  const b = await buffer(name);
+  if (!b || mine !== turn) return;
+  const src = ctx.createBufferSource(), gain = ctx.createGain();
+  src.buffer = b;
+  src.connect(gain).connect(master);
+  src.start(Math.max(at, ctx.currentTime));
+  speaking = { gain, src };
+  src.onended = () => { if (speaking?.src === src) speaking = null; };
 }
 
-function purr(delay: number, length: number) {
-  for (let i = 0; i < length * 24; i++) breath(delay + i / 24, 0.035, i % 24 < 13 ? 190 : 150, 0.55);
-}
-
-const SOUNDS: Record<Face, () => void> = {
-  boot: () => { voice(0, 0.8, [[0, 420], [0.35, 620], [0.8, 330]], [[0, 500], [0.4, 950], [0.8, 450]], [[0, 1500], [0.8, 1100]], 0.35); nya(0.95, 680); chime(1.2, [1047, 1319, 1568]); },
-  happy: () => { purr(0, 1.1); nya(0.15, 640, 0.5, 1.2, 0.35); chime(0.5, [1319, 1568, 2093]); },
-  dry: () => { nya(0, 560, 0.95, 0.8, 0.42); tone(0.95, 900, 0.18, 0.1, "sine", 420); },
-  wet: () => { voice(0, 0.9, [[0, 520], [0.2, 700], [0.45, 480], [0.7, 640], [0.9, 420]], [[0, 400], [0.9, 600]], [[0, 1200], [0.9, 1500]], 0.35, 40); [0.1, 0.3, 0.42, 0.65, 0.8].forEach((t, i) => tone(t, 380 + i * 60, 0.1, 0.15, "sine", 900 + i * 90)); },
-  watering: () => { nya(0, 700, 0.3, 1.3); nya(0.32, 780, 0.5, 1.3); },
-  cooldown: () => { breath(0, 0.45, 1800, 0.14, 4200); voice(0.6, 0.6, [[0, 520], [0.6, 360]], [[0, 700], [0.6, 450]], [[0, 1200], [0.6, 1000]], 0.25); tone(0.55, 1900, 0.25, 0.06); },
-  hot: () => { [0, 0.32, 0.64].forEach((t) => breath(t, 0.24, 1300, 0.2, 800)); voice(0.95, 0.6, [[0, 600], [0.6, 400]], [[0, 420], [0.6, 380]], [[0, 1100], [0.6, 900]], 0.3); },
-  cold: () => voice(0, 0.9, [[0, 560], [0.9, 500]], [[0, 350], [0.9, 420]], [[0, 1900], [0.9, 1700]], 0.35, 75),
-  dark: () => { purr(0, 1.8); nya(0.2, 470, 0.8, 0.85, 0.2); [1.2, 1.28, 1.36, 2, 2.08, 2.16].forEach((t) => tone(t, 4300, 0.05, 0.03, "triangle")); },
-  error: () => { nya(0, 820, 0.3, 1.5, 0.55); [0.4, 0.62].forEach((t) => { tone(t, 880, 0.16, 0.16, "triangle"); tone(t + 0.1, 660, 0.14, 0.14, "triangle"); }); },
-  offline: () => nya(0, 560, 0.55, 1.6, 0.42),
-  stop: () => { breath(0, 0.12, 900, 0.25); voice(0.05, 0.28, [[0, 520], [0.28, 340]], [[0, 420], [0.28, 300]], [[0, 1000], [0.28, 900]], 0.5, 0); },
-  wink: () => { nya(0, 820, 0.2, 1.25, 0.35); chime(0.12, [2093, 2637], 0.06); },
+// What is heard around the voice. The face's own line always plays.
+const AROUND: Partial<Record<Face, () => number | void>> = {
+  boot: () => { void effect("kitten", 0.35); return 0.75; },
+  happy: () => { void effect("purr", 0.14, 0.9, 3.2); },
+  dry: () => { void effect("mew", 0.28, 2.2); },
+  wet: () => { void effect("splash", 0.5); return 0.15; },
+  dark: () => { void effect("purr-sleepy", 0.14, 1.3, 5); },
+  error: () => { void effect("kitten", 0.4); return 0.5; },
 };
 
-/** Plays a face's sound once. Returns false if it was skipped. */
-export function playFace(face: Face, force = false): boolean {
-  if (!ctx) return false;
-  const now = performance.now();
-  if (!force && now - lastPlayed < 700) return false;       // no sound spam
-  lastPlayed = now;
-  SOUNDS[face]();
-  return true;
+/** Plays a face's line once. Called only when the face really changes. */
+export function playFace(face: Face) {
+  if (!ctx) return;
+  const delay = AROUND[face]?.() ?? 0;
+  void speak(face, delay);
 }
-export const playPat = () => { if (ctx) { nya(0, 760, 0.28, 1.3, 0.35); purr(0.2, 0.9); } };
-export const playPop = () => tone(0, 620, 0.09, 0.1, "sine", 980);
+let pats = 0;
+export function playPat() {
+  void effect("purr", 0.22, 0, 2.4);
+  void speak(pats++ % 3 === 1 ? "pat2" : "pat1", 0.1);
+}
+export const playRefusal = () => void speak("refuse");
+export const playTap = () => void effect("tap", 0.16);
 
+async function loop(name: Effect, loud: number, fade: number) {
+  if (!ctx || loops.has(name)) return;
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  gain.connect(master);
+  const sources: AudioBufferSourceNode[] = [];
+  const entry = { gain, stop: () => sources.forEach((s) => s.stop(ctx!.currentTime + fade * 4)) };
+  loops.set(name, entry);
+  const b = await buffer(name);
+  if (!b || loops.get(name) !== entry) return;
+  // The water clip is short, so two copies at different speeds hide the repeat
+  for (const rate of name === "water" ? [1, 0.83] : [1]) {
+    const src = ctx.createBufferSource();
+    src.buffer = b; src.loop = true; src.playbackRate.value = rate;
+    src.connect(gain);
+    src.start(0, rate === 1 ? 0 : b.duration / 2);
+    sources.push(src);
+  }
+  gain.gain.setTargetAtTime(loud, ctx.currentTime, fade);
+}
+function endLoop(name: Effect, fade: number) {
+  const l = loops.get(name);
+  if (!l || !ctx) return;
+  loops.delete(name);
+  l.gain.gain.setTargetAtTime(0, ctx.currentTime, fade);
+  l.stop();
+}
+
+/** Running water, for exactly as long as the pump runs. */
 export function setPouring(on: boolean) {
   pourWanted = on;
-  if (!ctx || on === Boolean(pouring)) return;
-  if (!on) { pouring?.stop(); pouring = null; return; }
-  const src = ctx.createBufferSource();
-  src.buffer = noise; src.loop = true;
-  const low = ctx.createBiquadFilter(); low.type = "bandpass"; low.frequency.value = 1150; low.Q.value = 0.7;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0, ctx.currentTime);
-  g.gain.linearRampToValueAtTime(0.14, ctx.currentTime + 0.4);
-  src.connect(low).connect(g).connect(master);
-  src.start();
-  const drips = window.setInterval(() => tone(0, 500 + Math.random() * 500, 0.08, 0.07, "sine", 1100 + Math.random() * 700), 110);
-  pouring = { stop: () => { window.clearInterval(drips); g.gain.setTargetAtTime(0, ctx!.currentTime, 0.12); src.stop(ctx!.currentTime + 0.7); } };
+  if (on) void loop("water", 0.5, 0.25); else endLoop("water", 0.15);
+}
+
+/** Birds by day, crickets by night, both very quiet. */
+export function setNight(dark: boolean) {
+  if (dark === night) return;
+  night = dark;
+  ambience();
+}
+function ambience() {
+  endLoop(night ? "birds" : "crickets", 1);
+  void loop(night ? "crickets" : "birds", night ? 0.22 : 0.16, 1.5);
 }

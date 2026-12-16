@@ -1,6 +1,6 @@
-// Naweerah, step 2: live sensors + reacting faces.
-// Serial messages are described in docs/PLAN.md. Two extra test commands:
-//   SHOW,a .. SHOW,m  hold one face (SHOW,- = back to normal)
+// Naweerah: live sensors, reacting faces and the pump rules.
+// Serial messages are described in docs/PLAN.md. Two extra commands:
+//   SHOW,a .. SHOW,m  hold one face for up to 30 s (SHOW,- = back to normal)
 //   SHOT              send a screenshot of the OLED
 #include <DHT.h>
 #include <Wire.h>
@@ -11,6 +11,13 @@ const int DHT_PIN = 2;
 const int SOIL_POWER_PIN = 3;
 const int SOIL_PIN = A0;
 const int LIGHT_PIN = A1;
+const int RELAY_PIN = 7;
+
+// Change to true only when the relay is wired and tested (plan step 4).
+// Until then every watering is a practice run and D7 is never touched.
+const bool PUMP_FITTED = false;
+const uint8_t RELAY_ON = LOW;               // to be checked against the real relay
+const uint8_t RELAY_OFF = HIGH;
 
 // When faces change. The second number is where she calms down again, so a
 // reading sitting on the edge does not make her flicker between two faces.
@@ -26,6 +33,13 @@ const unsigned long SOIL_SETTLE = 50;
 const unsigned long LINK_TIMEOUT = 10000;
 const unsigned long FACE_REPEAT = 10000;
 const unsigned long FACE_HOLD = 2000;
+const unsigned long SHOW_LIMIT = 30000;
+
+// Pump limits. Enforced here even if the laptop freezes.
+const unsigned long MAX_RUN = 10000;
+const unsigned long REST = 600000;
+const unsigned long REST_DEMO = 30000;      // only when the laptop says DEMO,1
+const unsigned long POUT = 4000;            // how long the STOP face stays
 
 DHT dht(DHT_PIN, DHT22);
 Screen screen(U8G2_R0, U8X8_PIN_NONE);
@@ -47,6 +61,9 @@ bool linked = false;                        // is Python talking to us?
 unsigned long linkLost = 0;
 bool everLinked = false;
 
+bool pumpOn = false, rested = true, demo = false, pouting = false;
+unsigned long pumpStart = 0, pumpEnd = 0, stoppedAt = 0;
+
 char inbox[16];
 uint8_t inboxLen = 0;
 bool screenshot = false;
@@ -67,11 +84,63 @@ void printTenths(int v) {
   Serial.print(v % 10);
 }
 
+// ---------- pump ----------
+unsigned long restTime() { return demo ? REST_DEMO : REST; }
+
+void sendPump() { Serial.print(PUMP_FITTED ? F("PUMP,") : F("PRACTICE,")); }
+
+void startPump() {
+  // The last word on safety. Python has already checked the same rules.
+  if (pumpOn || !rested || !linked || !haveReading || badReads || wet) return;
+  if (PUMP_FITTED) digitalWrite(RELAY_PIN, RELAY_ON);
+  pumpOn = true;
+  pumpStart = millis();
+  sendPump();
+  Serial.println('1');
+  shown = '-';
+  setFace(F_WATERING);
+}
+
+void stopPump(const __FlashStringHelper *reason) {
+  if (PUMP_FITTED) digitalWrite(RELAY_PIN, RELAY_OFF);
+  if (!pumpOn) return;
+  pumpOn = false;
+  rested = false;
+  pumpEnd = millis();
+  sendPump();
+  Serial.print(F("0,"));
+  Serial.println(reason);
+}
+
+void checkPump() {
+  unsigned long now = millis();
+  if (!rested && now - pumpEnd >= restTime()) rested = true;
+  if (pouting && now - stoppedAt >= POUT) pouting = false;
+  if (!pumpOn) return;
+  if (now - pumpStart >= MAX_RUN) stopPump(F("limit"));
+  else if (badReads) stopPump(F("error"));
+  else if (now - lastHeard >= LINK_TIMEOUT) stopPump(F("link"));
+}
+
 void handleLine() {
   if (!strncmp_P(inbox, PSTR("REC,"), 4)) {
     lastHeard = millis();
     linked = everLinked = true;
-  } else if (!strncmp_P(inbox, PSTR("SHOW,"), 5)) {
+  } else if (!strcmp_P(inbox, PSTR("CMD,STOP"))) {
+    if (pumpOn) stopPump(F("stop"));
+    else { sendPump(); Serial.println(F("0,stop")); }   // always answer, in case the first answer got lost
+    rested = false;                         // a manual stop always starts the rest
+    pumpEnd = stoppedAt = millis();
+    if (!pouting || shown != '-') {
+      pouting = true;
+      shown = '-';
+      setFace(F_STOP);
+    }
+  } else if (!strcmp_P(inbox, PSTR("CMD,PUMP"))) {
+    startPump();
+  } else if (!strncmp_P(inbox, PSTR("DEMO,"), 5)) {
+    demo = inbox[5] == '1';
+  } else if (!strncmp_P(inbox, PSTR("SHOW,"), 5) && !pumpOn) {
     shown = inbox[5];
     if (shown >= 'a' && shown < 'a' + FACE_COUNT) setFace((Face)(shown - 'a'));
     else shown = '-';
@@ -153,13 +222,16 @@ void setFace(Face f) {
 
 Face mood(unsigned long now) {
   if (badReads >= 2) return F_ERROR;        // one missed reading is normal
+  if (pouting) return F_STOP;
+  if (pumpOn) return F_WATERING;
   if (everLinked && !linked && now - linkLost < LINK_TIMEOUT) return F_OFFLINE;
   if (dry) return F_DRY;
   if (wet) return F_WET;
+  if (!rested) return F_COOLDOWN;
   if (hot) return F_HOT;
   if (cold) return F_COLD;
   if (dark) return F_DARK;
-  return (now / 1000) % 40 < 4 ? F_WINK : F_HAPPY;   // a little wink now and then
+  return (now / 1000) % 150 < 4 ? F_WINK : F_HAPPY;   // a little wink now and then
 }
 
 void updateFace(unsigned long now) {
@@ -167,12 +239,14 @@ void updateFace(unsigned long now) {
     linked = false;
     linkLost = now;
   }
+  if (shown != '-' && now - faceStart >= SHOW_LIMIT) shown = '-';
   if (shown == '-') {
     unsigned long age = now - faceStart;
     bool waking = face == F_BOOT && (age < 4000 || (!haveReading && badReads < 2));
     if (!waking) {
       Face next = mood(now);
-      if (next != face && (next == F_ERROR || age >= FACE_HOLD)) setFace(next);
+      bool urgent = next == F_STOP || next == F_WATERING || (next == F_ERROR && face != F_STOP);
+      if (next != face && (urgent || age >= FACE_HOLD)) setFace(next);
     }
   }
   if (millis() - faceSent >= FACE_REPEAT) sendFace();
@@ -197,14 +271,17 @@ void drawScreen(unsigned long now) {
   bool offline = shown == '-' && !linked && (now / 3000) % 2;
   int seconds = -1;
   if (face == F_WATERING) seconds = age / 1000;
-  if (face == F_COOLDOWN) seconds = 599 - age / 1000;
+  if (face == F_COOLDOWN && !rested) {
+    unsigned long done = now - pumpEnd;
+    seconds = done < restTime() ? (restTime() - done + 999) / 1000 : 0;
+  }
 
   if (shot) Serial.print(F("SHOT,"));
   screen.firstPage();
   do {
     naweerah.draw(face, age, seconds, offline);
     if (shot) sendStrip();
-    else readSerial();
+    else { readSerial(); checkPump(); }
   } while (screen.nextPage());
   if (shot) Serial.println();
 }
@@ -212,6 +289,10 @@ void drawScreen(unsigned long now) {
 void setup() {
   pinMode(SOIL_POWER_PIN, OUTPUT);
   digitalWrite(SOIL_POWER_PIN, LOW);
+  if (PUMP_FITTED) {
+    digitalWrite(RELAY_PIN, RELAY_OFF);     // decide the level first, then switch the pin on
+    pinMode(RELAY_PIN, OUTPUT);
+  }
   Serial.begin(9600);
   dht.begin();
   screen.setBusClock(400000);
@@ -221,6 +302,7 @@ void setup() {
 
 void loop() {
   readSerial();
+  checkPump();
   readSensors(millis());
   updateFace(millis());
   drawScreen(millis());

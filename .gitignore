@@ -6,3 +6,6 @@ data/*.db
 node_modules/
 .next/
 *.tsbuildinfo
+
+# Voice clips may not be shared on their own. tools/get_voices.py fetches them.
+web/sounds/voice/

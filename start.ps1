@@ -1,17 +1,20 @@
 # Starts Naweerah: the Python station and the website.
-#   .\start.ps1          pretend Arduino (no board needed)
-#   .\start.ps1 -Real    the real Arduino on COM3
-#   add -Demo to the real one for a short 30 second rest between waterings
-param([switch]$Real, [switch]$Demo, [string]$Port = 'COM3')
+#   .\start.ps1            uses the Arduino if it is plugged in, otherwise a pretend one
+#   .\start.ps1 -Pretend   always the pretend one
+#   .\start.ps1 -Demo      30 second rest between waterings instead of 10 minutes
+#   .\start.ps1 -Build     rebuild the website first (after changing its code)
+param([switch]$Pretend, [switch]$Demo, [switch]$Build, [string]$Port)
 $root = $PSScriptRoot
+$python = "$root\.venv\Scripts\python.exe"
+if (-not (Test-Path "$root\web\sounds\voice\boot.mp3")) { & $python "$root\tools\get_voices.py" }
 $list = @("`"$root\python\api.py`"")
-if ($Real) { $list += @('--port', $Port) } else { $list += '--fake' }
+if ($Pretend) { $list += '--fake' } elseif ($Port) { $list += @('--port', $Port) }
 if ($Demo) { $list += '--demo' }
-$station = Start-Process "$root\.venv\Scripts\python.exe" -ArgumentList $list -WorkingDirectory $root -PassThru -NoNewWindow
+$station = Start-Process $python -ArgumentList $list -WorkingDirectory $root -PassThru -NoNewWindow
 try {
   Set-Location "$root\web"
   if (-not (Test-Path node_modules)) { npm install }
-  if (-not (Test-Path .next\BUILD_ID)) { npm run build }
+  if ($Build -or -not (Test-Path .next\BUILD_ID)) { npm run build }
   Write-Host "`nOpen http://localhost:3000 in your browser. Press Ctrl+C here to stop.`n" -ForegroundColor Magenta
   npm run start
 } finally {

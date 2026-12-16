@@ -1,7 +1,7 @@
 // Live link to the Python service, shared by the 3D world and the panels.
 import { useSyncExternalStore } from "react";
 import { isFace, type Face } from "./moods";
-import { playFace, setPouring } from "./sounds";
+import { playFace, playRefusal, setNight, setPouring } from "./sounds";
 
 export const API = "http://127.0.0.1:8000";
 
@@ -11,6 +11,7 @@ export type Status = {
   soil_label: "DRY" | "OK" | "WET" | null; moisture: number | null; advice: 0 | 1 | null; advisor: string;
   may_water: boolean; reason: string; pump_on: boolean; pump_seconds: number; cooldown_left: number;
   auto: boolean; demo: boolean; face: string | null;
+  practice: boolean;               // true = the Arduino has no pump wired yet
 };
 export type LogEvent = { ts: number; kind: string; detail: string; source: string };
 export type Point = { ts: number } & Reading;
@@ -22,7 +23,7 @@ export type State = {
   status: Status | null;
   receivedAt: number;              // this computer's clock, for smooth counters
   face: Face;                      // what the OLED is showing
-  preview: Face | null;            // a mood being tried out in the Moods tab
+  preview: Face | null;            // a mood being tried out, here and on the OLED
   points: Point[];
   events: LogEvent[];
   season: Season | null;           // season being looked at in the Year tab
@@ -48,11 +49,25 @@ export function useStation<T>(pick: (s: State) => T): T {
 
 export const pumping = (s: State) => (s.preview ? s.preview === "watering" : s.connected && Boolean(s.status?.online && s.status.pump_on));
 export const currentFace = (s: State): Face => s.preview ?? s.face;
+export const live = (s: State) => s.connected && Boolean(s.status?.online);
 
+let previewTimer = 0, previewAt = 0;
+
+function syncLoops() {
+  setPouring(pumping(state));
+  setNight(currentFace(state) === "dark");
+}
+
+/** Follows the OLED. The OLED is always right, so a preview ends when the screen moves on. */
 function changeFace(face: Face, withSound: boolean) {
-  if (face === state.face) return;
+  const old = state.face;
+  const tookOver = state.preview !== null && face !== state.preview && performance.now() - previewAt > 1500;
+  if (tookOver) { window.clearTimeout(previewTimer); setState({ preview: null }); }
+  if (face === old && !tookOver) return;
   setState({ face });
-  if (withSound && !state.preview) playFace(face);
+  // After a little wink she is simply happy again, which needs no new line
+  if (withSound && !state.preview && !(old === "wink" && face === "happy")) playFace(face);
+  syncLoops();
 }
 
 function takeStatus(status: Status, first: boolean) {
@@ -66,7 +81,8 @@ function takeStatus(status: Status, first: boolean) {
   setState({ status, points, receivedAt: performance.now() });
   if (!status.online) changeFace("offline", !first && Boolean(was?.online));
   else if (isFace(status.face)) changeFace(status.face, !first);
-  if (!state.preview) setPouring(status.online && status.pump_on);
+  if (status.online && status.pump_on && state.preview) { window.clearTimeout(previewTimer); setState({ preview: null }); }
+  syncLoops();
 }
 
 export function connect(): () => void {
@@ -99,7 +115,7 @@ export function connect(): () => void {
       if (state.connected) changeFace("offline", true);
       else changeFace("offline", false);
       setState({ connected: false });
-      if (!state.preview) setPouring(false);
+      syncLoops();
       retry = window.setTimeout(open, 2000);
     };
   };
@@ -124,8 +140,8 @@ export async function requestWater() {
   setState({ notice: null });
   try {
     const r = await post("/pump/request");
-    if (!r.allowed) say(`Gomen nya... ${r.reason}.`);
-  } catch { say("I cannot reach the plant station, nya..."); }
+    if (!r.allowed) { playRefusal(); say(`Gomen! ${r.reason}.`); }
+  } catch { say("I cannot reach the plant station."); }
 }
 export async function stopPump() {
   setPreview(null);
@@ -136,12 +152,32 @@ export async function stopPump() {
   } catch { say("STOP could not be sent! Unplug the pump battery to be safe."); }
 }
 export async function setAuto(on: boolean) {
-  try { await post(`/auto/${on}`); } catch { say("I cannot reach the plant station, nya..."); }
+  try { await post(`/auto/${on}`); } catch { say("I cannot reach the plant station."); }
 }
 
-/** Try a mood on the website only. Nothing is sent to the device. */
+/**
+ * Try a mood. The OLED changes too, and the Arduino lets go of it by itself after 30 s.
+ * null = back to the real plant.
+ */
 export function setPreview(face: Face | null) {
+  if (!face && !state.preview) return;
+  window.clearTimeout(previewTimer);
+  previewAt = performance.now();
   setState({ preview: face });
-  if (face) playFace(face, true);
-  setPouring(pumping(state));
+  if (face) {
+    playFace(face);
+    previewTimer = window.setTimeout(() => setPreview(null), 28_000);
+  } else if (!live(state)) playFace(state.face);
+  syncLoops();
+  if (live(state)) {
+    post(`/show/${face ?? "none"}`).then((r) => {
+      if (face && !r.shown && state.preview === face) { setState({ preview: null }); syncLoops(); say("I am watering right now. Try again in a moment."); }
+    }).catch(() => { /* the live link will report it */ });
+  }
+}
+
+/** A good morning on the website and the OLED at the same time, then back to how the plant feels. */
+export function greet() {
+  setPreview("boot");
+  window.setTimeout(() => { if (state.preview === "boot") setPreview(null); }, 3400);
 }

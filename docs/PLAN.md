@@ -39,10 +39,13 @@ Next.js website: 3D farm, Naweerah, plant, statistics
 |---|---|---|
 | Arduino to Python | `DATA,soil,temp,hum,light` | Reading, every 2 s |
 | Arduino to Python | `ERR,dht` / `ERR,range` | Missing / impossible reading |
-| Arduino to Python | `PUMP,1` / `PUMP,0,reason` | Started / stopped (`done`, `limit`, `button`, `link`, `error`) |
+| Arduino to Python | `PUMP,1` / `PUMP,0,reason` | Started / stopped (`stop`, `limit`, `button`, `link`, `error`). `CMD,STOP` is always answered |
+| Arduino to Python | `PRACTICE,1` / `PRACTICE,0,reason` | The same, while no pump is wired. Never counted as real watering |
 | Arduino to Python | `FACE,name` | The OLED face just changed, e.g. `FACE,dry`. Sent once per change, and repeated every 10 s so a newly opened website catches up |
 | Python to Arduino | `REC,0` / `REC,1` | Advice. Changes the screen only. Sent every 2 s, so it also proves the link is alive |
 | Python to Arduino | `CMD,PUMP` / `CMD,STOP` | The only lines that act on the pump |
+| Python to Arduino | `DEMO,0` / `DEMO,1` | Rest for 10 minutes, or 30 s for showing the project |
+| Python to Arduino | `SHOW,a` to `SHOW,m`, `SHOW,-` | Try a face for up to 30 s. Real watering and STOP always take over |
 
 Safety, starting values: 10 s maximum run, 10 min cooldown (shorter demo mode, clearly labelled), pump off at boot, on bad data, and after 10 s of silence. A manual stop also starts the cooldown.
 
@@ -51,17 +54,17 @@ The screen is one colour, so blush is drawn as small slanted cheek lines. Faces 
 
 | State | Face | Example line |
 |---|---|---|
-| Boot | Sleepy, then eyes open | "Ohayou~ nya!" |
-| Happy soil | Closed smile, blush, ear wiggle | "Kimochi ii nya~" |
-| Dry soil | Teary eyes, droopy ears | "Nodo kawaita nyaa..." |
-| Too wet | Dizzy swirl eyes | "Mizu oosugi nya!" |
-| Watering | Sparkle eyes, falling drops, seconds counter | "Mizu mizu~!" |
-| Cooldown | Sipping tea, countdown | "Chotto matte nya" |
-| Hot / cold | Sweat drop / shivering | "Atsui nya~" / "Samui nya~" |
-| Dark | Sleeping, "zzz" | "Oyasumi nya..." |
-| Sensor error | X eyes | "SENSOR ERROR nya!?" |
-| Laptop silent | Looking around, "?" | "AI: OFFLINE" |
-| Manual stop | Puffed cheeks | "Hai! STOP nya!" |
+| Boot | Sleepy, then eyes open | "Ohayou gozaimasu!" |
+| Happy soil | Closed smile, blush, ear wiggle | "Ureshii na~" |
+| Dry soil | Teary eyes, droopy ears | "Mou ugokenai ya..." |
+| Too wet | Dizzy swirl eyes | "Fura fura~..." |
+| Watering | Sparkle eyes, falling drops, seconds counter | "Ima tasukeru kara ne!" |
+| Cooldown | Sipping tea, countdown | "Mattete ne!" |
+| Hot / cold | Sweat drop / shivering | "Chotto yabai kamo..." / "Chotto kitsui ya..." |
+| Dark | Sleeping, "zzz" | "Ato onegai ne..." |
+| Sensor error | X eyes | "Mazui yo~!" |
+| Laptop silent | Looking around, "?" | "Maigo nano nya?" |
+| Manual stop | Puffed cheeks | "Ryoukai desu!" |
 | Idle | Random blink, ear twitch, wink | - |
 
 - When several apply, the order is: error, stop, watering, offline, dry / wet, cooldown, hot / cold, dark, happy. Errors and "AI: OFFLINE" always appear in plain words, on every page.
@@ -83,25 +86,12 @@ The screen is one colour, so blush is drawn as small slanted cheek lines. Faces 
 
 When the OLED face changes, the Arduino sends `FACE,name`, Python passes it over `WS /live`, and the website plays the matching sound while 3D Naweerah makes the same expression. The target is under half a second after the OLED changes.
 
-| OLED face | Website sound |
-|---|---|
-| Boot | Yawn, then a bright "nya!" |
-| Happy soil | Soft purr and a chime |
-| Dry soil | Sad, small "nyaa..." |
-| Too wet | Dizzy wobble and bubbles |
-| Watering | Happy "nya~!", then pouring water that loops until the pump stops |
-| Cooldown | Tea sip |
-| Hot / cold | Panting "fuu~" / shivery "brrr" |
-| Dark | Sleepy purr, quiet crickets |
-| Sensor error | Startled "nya!?" and a clear alert tone |
-| Laptop silent | Questioning "nya?" |
-| Manual stop | Short "hmph!" |
-| Idle wink, head pat, OLED page change | Tiny "mew" or pop |
+Changed on 16 December 2026: the code-made sounds were replaced by real recordings. Her voice is a recorded actress saying **the same words as the OLED bubble**, with real cat, water, bird and cricket recordings around it. Sources and terms: [web/sounds/CREDITS.md](../web/sounds/CREDITS.md).
 
-- **Sounds play once per face change**, never on the 10 s repeat. A short minimum gap stops rapid flickering between faces from spamming sounds.
-- If the website itself loses the Python service, it shows OFFLINE and plays the "nya?" sound on its own, since no `FACE` message can arrive.
-- Browsers block sound until the first click, so the site opens with a "Say hi to Naweerah" button that turns sound on. There is a mute button and a volume slider, and the choice is remembered.
-- Sources: free CC0 cat and effect clips, plus simple chimes generated in code. No clips taken from anime or games. Files go in `web/public/sounds/`, with sources in its `CREDITS.md`.
+- **Sounds play once per face change**, never on the 10 s repeat. A new line cuts off the old one, so she never talks over herself.
+- If the website itself loses the Python service, it shows OFFLINE and says "Maigo nano nya?" on its own, since no `FACE` message can arrive.
+- Browsers block sound until the first click, so the site opens with a "Say hello" button that turns sound on. There is a mute button and a volume slider, and the choice is remembered.
+- The voice clips may not be shared on their own, so they are not in Git. `tools/get_voices.py` fetches them, and `start.ps1` runs it when they are missing. All sounds go to the page in one JSON answer (`/sound`), because download managers grab anything that looks like an audio file.
 - Every sound also has a visible reaction or text, so nothing depends on hearing it.
 
 **Subject plant:** a 3D potted plant with a face. It droops when dry, perks up when watered, sweats when hot, shivers when cold and sleeps in the dark. Clicking it opens its live readings.
@@ -124,7 +114,7 @@ Creative views: a year ring of 365 petals coloured by soil moisture, a seasonal 
 - `python/`: `receiver.py`, `control.py`, `db.py`, `api.py`, `simulate_year.py`, `train_model.py`.
 - Table: `readings(id, ts, soil, temp, hum, light, valid, ai_recommendation, pump_state, source)`, with `source` either `real` or `sim`, plus an `events` table for pump activity.
 - The service alone owns the USB port, so it must be closed before uploading sketches.
-- API: `GET /status`, `/history`, `/seasons`, `/events`; `POST /pump/request`, `/pump/stop`; `WS /live`. It listens on localhost only.
+- API: `GET /status`, `/history`, `/seasons`, `/events`; `POST /pump/request`, `/pump/stop`, `/auto/{on}`, `/show/{face}`; `WS /live`. It listens on localhost only.
 - Reject impossible values, such as the 125 C / 100 % seen during wiring.
 - **Simulated data never trains or scores the model.** Recommended labels: the user marks "needs water" by checking the soil by hand, so the tree isn't just copying the threshold rule.
 - Python 3.14 is the default and 3.11 is also installed. Try 3.14 first, then 3.11 if a package fails.

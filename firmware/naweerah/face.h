@@ -9,21 +9,22 @@ enum Face : uint8_t {
 };
 
 // name sent over serial | bubble line 1 | 2 | 3 | plain label
-// (kept in flash memory, because RAM is tiny)
+// The bubble is word for word what her voice says on the website, so keep it
+// the same as web/lib/moods.ts. (Kept in flash memory, because RAM is tiny.)
 const char FACE_TEXT[FACE_COUNT][5][12] PROGMEM = {
-  {"boot",     "Ohayou~",  "nya!",     "",         "WAKING UP"},
-  {"happy",    "Kimochi",  "ii nya~",  "",         "SOIL OK"},
-  {"dry",      "Nodo",     "kawaita",  "nyaa...",  "SOIL DRY"},
-  {"wet",      "Mizu",     "oosugi",   "nya!",     "TOO WET"},
-  {"watering", "Mizu",     "mizu~!",   "",         "WATERING"},
-  {"cooldown", "Chotto",   "matte",    "nya",      "WAIT"},
-  {"hot",      "Atsui",    "nya~",     "",         "TOO HOT"},
-  {"cold",     "Samui",    "nya~",     "",         "TOO COLD"},
-  {"dark",     "Oyasumi",  "nya...",   "",         "NIGHT"},
-  {"error",    "Nya!?",    "Nani",     "kore!?",   "SENSOR ERR"},
-  {"offline",  "Moshi",    "moshi?",   "nya?",     "AI: OFFLINE"},
-  {"stop",     "Hai!",     "STOP",     "nya!",     "STOPPED"},
-  {"wink",     "Ganbare",  "nya~!",    "",         "HELLO"},
+  {"boot",     "Ohayou",   "gozai-",   "masu!",    "WAKING UP"},
+  {"happy",    "Ureshii",  "na~",      "",         "SOIL OK"},
+  {"dry",      "Mou",      "ugokenai", "ya...",    "SOIL DRY"},
+  {"wet",      "Fura",     "fura~...", "",         "TOO WET"},
+  {"watering", "Ima",      "tasukeru", "kara ne!", "WATERING"},
+  {"cooldown", "Mattete",  "ne!",      "",         "WAIT"},
+  {"hot",      "Chotto",   "yabai",    "kamo...",  "TOO HOT"},
+  {"cold",     "Chotto",   "kitsui",   "ya...",    "TOO COLD"},
+  {"dark",     "Ato",      "onegai",   "ne...",    "NIGHT"},
+  {"error",    "Mazui",    "yo~!",     "",         "SENSOR ERR"},
+  {"offline",  "Maigo",    "nano",     "nya?",     "AI: OFFLINE"},
+  {"stop",     "Ryoukai",  "desu!",    "",         "STOPPED"},
+  {"wink",     "Ganbarou", "ne!",      "",         "HELLO"},
 };
 
 enum Eyes : uint8_t { E_OPEN, E_BIG, E_HAPPY, E_SLEEP, E_HALF, E_SWIRL, E_STAR, E_X, E_SQUINT, E_SMALL };
@@ -118,11 +119,11 @@ class NaweerahFace {
     bool blink = (t % 30) < 2;
     switch (f) {
       case F_BOOT:     left = t < 8 ? E_SLEEP : (t < 14 ? E_HALF : E_BIG); m = t < 14 ? M_TINY : M_OPEN; break;
-      case F_HAPPY:    left = E_HAPPY; break;
+      case F_HAPPY:    left = blink ? E_SLEEP : E_BIG; m = M_OPEN; break;
       case F_DRY:      left = E_BIG; m = M_SAD; break;
       case F_WET:      left = E_SWIRL; m = M_WAVY; break;
       case F_WATERING: left = E_STAR; m = M_OPEN; break;
-      case F_COOLDOWN: left = E_SLEEP; m = M_TINY; break;
+      case F_COOLDOWN: left = blink ? E_SLEEP : E_OPEN; m = M_TINY; break;
       case F_HOT:      left = E_HALF; m = M_OPEN; break;
       case F_COLD:     left = E_SQUINT; m = M_WAVY; break;
       case F_DARK:     left = E_SLEEP; m = M_TINY; break;
@@ -346,6 +347,7 @@ class NaweerahFace {
     uint8_t lines = pgm_read_byte(&FACE_TEXT[f][3][0]) ? 3 : 2;
     uint8_t h = lines * 10 + 5;
 
+    ink(0); s.drawRBox(left, 0, width, h, 5);                // nothing shows through the bubble
     ink(1);
     s.drawRFrame(left, 0, width, h, 5);
     s.drawLine(left, 18, left - 5, 22);                      // little tail

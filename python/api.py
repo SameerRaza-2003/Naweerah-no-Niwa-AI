@@ -1,7 +1,8 @@
 """Local service between the Arduino and the website.
 
-    python api.py --fake          pretend Arduino, no board needed
-    python api.py --port COM3     the real one
+    python api.py                 the real Arduino if one is plugged in, otherwise a pretend one
+    python api.py --real          always the real one (waits until it is plugged in)
+    python api.py --fake          always the pretend one
 """
 import argparse
 import asyncio
@@ -17,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from db import DEFAULT_PATH, Database
 from fake_device import FakeDevice
-from receiver import SerialDevice, Station
+from receiver import FACES, SerialDevice, Station, find_arduino
 from simulate_year import simulate
 
 # Only our own website may control the pump, not any page open in the browser
@@ -94,6 +95,13 @@ def create_app(device, db_path=DEFAULT_PATH, demo=False):
     def pump_stop():
         return {"sent": station().stop("website")}
 
+    @app.post("/show/{face}")
+    def show(face: str):
+        """Try a face on the OLED ("none" = back to normal)."""
+        if face != "none" and face not in FACES:
+            return JSONResponse({"detail": "Unknown face"}, status_code=404)
+        return {"shown": station().show(None if face == "none" else face)}
+
     @app.post("/auto/{state}")
     def auto(state: bool):
         station().set_auto(state)
@@ -132,9 +140,13 @@ if __name__ == "__main__":
 
     args = argparse.ArgumentParser(description="Naweerah station")
     args.add_argument("--fake", action="store_true", help="use a pretend Arduino")
-    args.add_argument("--port", default="COM3")
+    args.add_argument("--real", action="store_true", help="never fall back to the pretend one")
+    args.add_argument("--port", help="for example COM3 (normally found by itself)")
     args.add_argument("--demo", action="store_true", help="short cooldown, for showing the project")
     opts = args.parse_args()
-    demo = opts.demo or opts.fake
-    chosen = FakeDevice(demo=demo) if opts.fake else SerialDevice(opts.port)
+    found = opts.port or find_arduino()
+    fake = opts.fake or not (found or opts.real)
+    demo = opts.demo or fake
+    chosen = FakeDevice(demo=demo) if fake else SerialDevice(opts.port)
+    print("Using a pretend Arduino. Readings are NOT real." if fake else f"Using the real Arduino ({found or 'waiting for it'}).", flush=True)
     uvicorn.run(create_app(chosen, demo=demo), host="127.0.0.1", port=8000)

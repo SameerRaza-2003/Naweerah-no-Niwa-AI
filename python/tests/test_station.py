@@ -47,6 +47,8 @@ class Rig:
     ("PUMP,1", "pump_on"),
     ("PUMP,0,limit", "pump_off"),
     ("FACE,dry", "face"),
+    ("PRACTICE,1", "practice_on"),
+    ("PRACTICE,0,limit", "practice_off"),
 ])
 def test_parse(line, kind):
     assert parse_line(line)[0] == kind
@@ -201,3 +203,64 @@ def test_api_status_stop_and_foreign_website(tmp_path):
         assert client.post("/pump/request", headers={"origin": "https://evil.example"}).status_code == 403
         with client.websocket_connect("/live") as ws:
             assert ws.receive_json()["type"] == "status"
+
+
+def test_practice_run_is_never_stored_as_real_watering():
+    rig = Rig()
+    for line in ("PRACTICE,1", "DATA,800,24.0,50.0,400"):
+        rig.station.handle(line)
+    assert rig.station.status()["pump_on"] and rig.station.status()["practice"]
+    rig.station.handle("PRACTICE,0,limit")
+    assert "pump_on" not in rig.kinds() and rig.kinds()[-2:] == ["practice_on", "practice_off"]
+    assert not any(r["pump_state"] for r in rig.db.history(0, "sim", 100))
+
+
+def test_trying_a_face_changes_the_screen_but_never_the_pump():
+    rig = Rig()
+    assert rig.station.show("watering")
+    rig.run(1)
+    assert rig.station.status()["face"] == "watering" and not rig.pumping()
+    rig.station.show(None)
+    rig.run(1)
+    assert rig.station.status()["face"] == "dry"
+    rig.station.request_water("website")
+    rig.run(1)
+    assert not rig.station.show("dark")             # real watering always wins
+
+
+def test_stop_without_watering_is_not_logged_as_watering():
+    rig = Rig()
+    rig.station.stop("website")
+    rig.run(1)
+    assert "pump_off" not in rig.kinds()
+
+
+def test_oled_website_and_station_agree():
+    """Same faces, same order and same words everywhere, and a voice line for each face."""
+    import re
+    from fake_device import FACES as fake
+    from receiver import FACES
+    root = Path(__file__).resolve().parents[2]
+    oled = [[c for c in row] for row in re.findall(r'\{"(\w+)",\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)",\s*"[^"]*"\}',
+                                                   (root / "firmware/naweerah/face.h").read_text("utf-8"))]
+    site = re.findall(r'^\s+(\w+):\s+\{ says: "([^"]+)"', (root / "web/lib/moods.ts").read_text("utf-8"), re.M)
+    letters = lambda text: re.sub(r"[^a-z]", "", text.lower())
+    assert [r[0] for r in oled] == [n for n, _ in site] == list(FACES) == list(fake)
+    assert [letters("".join(r[1:])) for r in oled] == [letters(says) for _, says in site]
+    sys.path.insert(0, str(root / "tools"))
+    from get_voices import LINES
+    assert set(FACES) <= set(LINES)
+
+
+def test_a_lasting_sensor_fault_is_logged_once():
+    rig = Rig()
+    rig.device.broken = True
+    rig.run(20)
+    assert rig.kinds().count("sensor_error") == 1
+
+
+def test_old_impossible_readings_are_not_trusted(tmp_path):
+    db = Database(tmp_path / "old.db")
+    db.add_reading(1, {"soil": 1000, "temp": 68.2, "hum": 10.0, "light": 400}, True, 1, False, "real")
+    db.close()
+    assert Database(tmp_path / "old.db").history(0, "real", 10)[0]["valid"] == 0

@@ -7,9 +7,10 @@ import { createPortal, useFrame, useLoader } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MOODS } from "@/lib/moods";
+import { MOODS, MORPHS, type Morph } from "@/lib/moods";
 import { playPat } from "@/lib/sounds";
-import { currentFace, getState, pumping, setState, useStation } from "@/lib/station";
+import { currentFace, getState, pumping, setState } from "@/lib/station";
+import Words from "./Words";
 import { PLANT_AT } from "./Plant";
 
 const SIZE = 1.3;
@@ -18,7 +19,7 @@ const BY_PLANT = new THREE.Vector3(-0.1, 0, 0.2);
 const HAIR = "#8a5f49";
 const DROPS = 46;
 const { damp } = THREE.MathUtils;
-const EXPRESSIONS = ["happy", "angry", "sad", "relaxed", "blink", "blinkRight", "aa", "oh", "ou"] as const;
+const PATTED: Partial<Record<Morph, number>> = { BRW_Joy: 1, EYE_Joy: 1, MTH_Joy: 0.8, HA_Fung1_Up: 1 };      // the one time she smiles with closed eyes
 
 // Arm angles in radians: l/r = side, z = down, y = forward, e = elbow (above 1 = folded forward)
 type Pose = Record<"lz" | "ly" | "le" | "rz" | "ry" | "re" | "head" | "tilt" | "spine", number>;
@@ -102,7 +103,7 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
   const ears = useRef<(THREE.Group | null)[]>([]);
   const tail = useRef<(THREE.Group | null)[]>([]);
   const blush = useRef<(THREE.Mesh | null)[]>([]);
-  const anim = useRef({ pose: { ...REST }, expr: {} as Record<string, number>, ear: 1, blush: 0.6, tilt: 0, pour: 0, pat: -10, seen: 0, blinkAt: 2, yaw: 0.25 });
+  const anim = useRef({ pose: { ...REST }, expr: {} as Partial<Record<Morph, number>>, ear: 1, blush: 0.6, tilt: 0, pour: 0, pat: -10, seen: 0, blinkAt: 2, yaw: 0.25 });
   const tmp = useMemo(() => ({ hand: new THREE.Vector3(), tip: new THREE.Vector3(), end: new THREE.Vector3(), o: new THREE.Object3D(), gaze: new THREE.Object3D() }), []);
   const [hover, setHover] = useState(false);
   useCursor(hover);
@@ -116,9 +117,21 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
       m.frustumCulled = false;
       if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.raycast = () => {}; }
     });
+    // VRoid keeps these names on the mesh parts, where three.js does not look
+    type Named = { extras?: { targetNames?: string[] } };
+    const names = (gltf.parser.json.meshes as (Named & { primitives: Named[] })[])
+      .map((m) => m.extras?.targetNames ?? m.primitives[0].extras?.targetNames).find(Boolean) ?? [];
+    const faces: { weights: number[]; at: Partial<Record<Morph, number>> }[] = [];
+    vrm.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.morphTargetInfluences?.length) return;
+      const at: Partial<Record<Morph, number>> = {};
+      for (const k of MORPHS) { const i = names.findIndex((n) => n.endsWith(`Fcl_${k}`)); if (i >= 0) at[k] = i; }
+      faces.push({ weights: m.morphTargetInfluences, at });
+    });
     const raw = (n: VRMHumanBoneName) => vrm.humanoid.getRawBoneNode(n)!;
-    return { head: raw("head"), hips: raw("hips"), hand: raw("rightHand") };
-  }, [vrm]);
+    return { head: raw("head"), hips: raw("hips"), hand: raw("rightHand"), faces };
+  }, [vrm, gltf]);
 
   useFrame(({ clock, pointer, camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.05), t = clock.elapsedTime, s = getState(), q = anim.current;
@@ -167,17 +180,17 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
 
     // face
     if (t > q.blinkAt + 0.14) q.blinkAt = t + 1.8 + Math.random() * 3.5;
-    const blinking = t > q.blinkAt && !mood.expression.blink && !mood.expression.blinkRight && mood.expression.happy !== 1;
-    for (const name of EXPRESSIONS) {
-      let want = patted ? (name === "happy" ? 1 : 0) : mood.expression[name] ?? 0;
-      if (name === "blink" && blinking && !patted) want = 1;
-      q.expr[name] = damp(q.expr[name] ?? 0, want, name === "blink" ? 32 : 9, dt);
-      vrm.expressionManager?.setValue(name, q.expr[name]);
-    }
+    const look = patted ? PATTED : mood.look;
+    const blinking = t > q.blinkAt && !look.EYE_Close && !look.EYE_Extra && !look.EYE_Joy && !look.EYE_Joy_R;
     tmp.gaze.position.set(pointer.x * 2.2, 1.1 + pointer.y * 1.1, camera.position.z);
     tmp.gaze.updateMatrixWorld();
     if (vrm.lookAt) vrm.lookAt.target = follows ? tmp.gaze : null;
     vrm.update(dt);
+    for (const k of MORPHS) {
+      const want = k === "EYE_Close" && blinking ? 1 : look[k] ?? 0;
+      const now = q.expr[k] = damp(q.expr[k] ?? 0, want, k === "EYE_Close" ? 32 : 9, dt);
+      for (const f of bones.faces) { const i = f.at[k]; if (i !== undefined) f.weights[i] = now; }
+    }
 
     // ears, tail, blush
     q.ear = damp(q.ear, patted ? 0.55 : mood.ears, 7, dt);
@@ -242,13 +255,7 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
 }
 
 function Bubble() {
-  const face = useStation(currentFace);
-  const notice = useStation((s) => s.notice);
-  const mood = MOODS[face];
   return <Html center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
-    <div style={{ transform: "translateY(-50%)", paddingBottom: 12 }}><div className="bubble" key={notice ?? face} role="status">
-      <strong>{notice ? "Nya!" : mood.says} <span aria-hidden>{notice ? "🐾" : mood.emote}</span></strong>
-      <span>{notice ?? mood.plain}</span>
-    </div></div>
+    <div style={{ transform: "translateY(-50%)", paddingBottom: 12 }}><Words /></div>
   </Html>;
 }

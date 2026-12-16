@@ -1,12 +1,13 @@
+import { CloudRain, Flower2, Leaf, Snowflake, Sun, type LucideIcon } from "lucide-react";
 import type { Season } from "./station";
 
 // Islamabad's year. Must match season_of() in python/simulate_year.py.
-export const SEASONS: { id: Season; name: string; months: string; icon: string }[] = [
-  { id: "winter", name: "Winter", months: "Dec to Feb", icon: "❄️" },
-  { id: "spring", name: "Spring", months: "Mar to Apr", icon: "🌸" },
-  { id: "summer", name: "Summer", months: "May to Jun", icon: "🌻" },
-  { id: "monsoon", name: "Monsoon", months: "Jul to Sep", icon: "🌧️" },
-  { id: "autumn", name: "Autumn", months: "Oct to Nov", icon: "🍂" },
+export const SEASONS: { id: Season; name: string; months: string; Icon: LucideIcon }[] = [
+  { id: "winter", name: "Winter", months: "Dec to Feb", Icon: Snowflake },
+  { id: "spring", name: "Spring", months: "Mar to Apr", Icon: Flower2 },
+  { id: "summer", name: "Summer", months: "May to Jun", Icon: Sun },
+  { id: "monsoon", name: "Monsoon", months: "Jul to Sep", Icon: CloudRain },
+  { id: "autumn", name: "Autumn", months: "Oct to Nov", Icon: Leaf },
 ];
 
 export function seasonOfMonth(m: number): Season {
