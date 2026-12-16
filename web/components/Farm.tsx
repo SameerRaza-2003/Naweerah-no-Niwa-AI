@@ -55,7 +55,7 @@ export default function Farm() {
     {!entered ? <div className="welcome">
       <div className="card">
         <p className="script" lang="ur" dir="rtl">نویرہ</p>
-        <p className="name"><b>Naweerah</b> means flower petal</p>
+        <p className="name"><b>Naweerah</b> is a name from Arabic. It means <b>flower petal</b>.</p>
         <h1>Naweerah no Niwa</h1>
         <p className="meaning">Naweerah's Garden</p>
         <p className="what"><Sprout aria-hidden />AI Smart Irrigation</p>
