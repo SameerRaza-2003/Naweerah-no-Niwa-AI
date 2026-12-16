@@ -54,10 +54,10 @@ export default function Farm() {
 
     {!entered ? <div className="welcome">
       <div className="card">
+        <div className="corner"><b>Naweerah no Niwa</b>Naweerah's Garden</div>
         <p className="script" lang="ur" dir="rtl">نویرہ</p>
-        <p className="name"><b>Naweerah</b> is a name from Arabic. It means <b>flower petal</b>.</p>
-        <h1>Naweerah no Niwa</h1>
-        <p className="meaning">Naweerah's Garden</p>
+        <h1>Naweerah</h1>
+        <p className="meaning">a name from Arabic, meaning <b>flower petal</b></p>
         <p className="what"><Sprout aria-hidden />AI Smart Irrigation</p>
         <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
         <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>

@@ -29,11 +29,12 @@ h1, h2, h3, p { margin: 0; }
 
 /* welcome */
 .welcome { position: absolute; inset: 0; display: grid; align-items: end; justify-items: center; padding: 0 20px 24px; }
-.card { width: min(600px, 100%); padding: 14px 34px 22px; text-align: center; background: var(--paper); border-radius: 20px; box-shadow: var(--lift); }
+.card { position: relative; width: min(600px, 100%); padding: 14px 34px 22px; text-align: center; background: var(--paper); border-radius: 20px; box-shadow: var(--lift); }
 .card h1 { font-size: 34px; line-height: 1.1; font-weight: 700; }
 .card > p:not(.meaning) { margin: 10px 0 14px; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .card .meaning { font-size: 16px; }
-.card > .name { margin: 0 0 8px !important; color: var(--pink) !important; }
+.corner { position: absolute; top: 16px; left: 20px; font-size: 12px; line-height: 1.4; text-align: left; color: var(--soft); }
+.corner b { display: block; font-size: 14px; color: var(--pink); }
 .card > .what { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 !important; padding: 5px 14px; font-size: 14px !important; font-weight: 700; color: var(--leaf) !important; background: #e8f5ee; border-radius: 99px; }
 .script { font-family: var(--font-script), serif; font-weight: 600; color: var(--pink); }
 .card > .script { margin: 0 0 6px !important; font-size: 36px !important; line-height: 1.8 !important; color: var(--pink) !important; }
@@ -221,7 +222,9 @@ td, th { padding: 4px 8px 4px 0; text-align: left; }
 }
 .calm *, .calm *::before { animation: none !important; transition: none !important; }
 @media (max-width: 480px) {
-  .card h1 { font-size: 28px; white-space: nowrap; }
+  .corner { top: 14px; left: 16px; font-size: 11px; }
+  .corner b { font-size: 12px; }
+  .card > .script { margin-top: 26px !important; }
   .brand { column-gap: 10px; padding-left: 14px; padding-right: 14px; }
   .brand b { font-size: 16px; white-space: nowrap; }
   .brand .script { font-size: 24px; }
