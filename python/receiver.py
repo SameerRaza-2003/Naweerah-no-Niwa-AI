@@ -333,7 +333,7 @@ class Station:
                 "may_water": decision.allowed, "reason": decision.reason,
                 "pump_on": started is not None,
                 "pump_seconds": round(now - started, 1) if started is not None else 0,
-                "cooldown_left": round(self.control.cooldown_left(now)),
+                "cooldown_left": math.ceil(self.control.cooldown_left(now)),
                 "auto": self.auto, "demo": self.control.demo, "face": self.face,
                 "practice": self.practice, "can_switch_demo": self.home.source == "real",
                 "broken": bool(getattr(self.device, "broken", False)),
