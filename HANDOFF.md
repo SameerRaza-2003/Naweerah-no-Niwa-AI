@@ -23,6 +23,7 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | Relay (D7) | Wired. Turns on with **LOW** (user heard clicks only for LOW). `PUMP_FITTED` is now `true` |
 | Pump | Wired and ran for 1 s on the real board (user confirmed). Full 10 s run and button stop with the real pump **not tested yet** |
 | AI: two advisors | Done. A switch on the website picks fuzzy logic (garden) or the rice decision tree (rice field), and the 3D scene follows. **Not tested on our own plant yet** |
+| Demo mode | Done. Switch on the website, offered only while the Arduino is away. Pretend data is stored as `sim`. Leaving it by plugging in the board is tested in code, **not with the real board yet** |
 | Website starts the real pump | Built and tested with the pretend Arduino. **Not yet seen with the real pump** |
 
 **Next actions, in order:** full pump run, button stop with the real pump, then the website with the real pump.

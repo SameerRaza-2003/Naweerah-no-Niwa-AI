@@ -6,7 +6,7 @@ readings and guards the pump, and a 3D website shows how the plant feels.
 ```powershell
 python -m venv .venv                                   # first time only
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\start.ps1                                            # real Arduino if plugged in, else a pretend one
+.\start.ps1                                            # real Arduino, or demo mode until it is plugged in
 .\start.ps1 -Pretend                                   # always the pretend one
 .\start.ps1 -Demo                                      # 30 s rest between waterings, for showing
 ```
@@ -23,6 +23,9 @@ The switch at the top picks who gives the advice, and the scene follows:
 
 Neither can move the pump by itself: the safety rules in Python and on the Arduino are the same in both modes.
 To retrain the tree: `pip install scikit-learn pandas`, then `python python/train_model.py`.
+
+**Demo mode** (switch under her name) gives a pretend plant with sliders while the Arduino is away. It never talks
+to the real pump, and ends by itself when the Arduino is plugged in.
 
 | Folder | What is inside |
 |---|---|

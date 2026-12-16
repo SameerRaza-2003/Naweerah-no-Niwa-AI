@@ -5,6 +5,7 @@ import threading
 import time
 
 from advisors import MODES, RiceTree, fuzzy
+from fake_device import FakeDevice
 from control import Controller, moisture_percent, soil_label
 
 REC_EVERY_S = 2
@@ -100,14 +101,23 @@ class Station:
     """Everything the website needs to know, kept up to date from the device."""
 
     def __init__(self, device, db, demo=False, clock=time.time, publish=None):
-        self.device, self.db, self.clock = device, db, clock
+        self.home, self.home_demo = device, demo    # the device this station was started for
+        self.find_arduino, self.looked_at = find_arduino, 0.0
+        self.db, self.clock = db, clock
         self.publish = publish or (lambda message: None)
-        self.control = Controller(demo, db.last_stop(device.source))
         self.rice = RiceTree()
         self.mode = db.setting("mode", "garden")            # who advises: see advisors.py
         if self.mode not in MODES:
             self.mode = "garden"
         self.stage = int(db.setting("stage", "1"))          # growth stage of the rice
+        self.lock = threading.RLock()
+        self.running = False
+        self.use(device, demo)
+
+    def use(self, device, demo):
+        """Start fresh with this device. Nothing known about the last one is carried over."""
+        self.device = device
+        self.control = Controller(demo, self.db.last_stop(device.source))
         self.opinions = None            # what both advisors think of the last good reading
         self.auto = False               # automatic watering starts switched off
         self.reading = self.advice = None
@@ -119,8 +129,6 @@ class Station:
         self.last_rec = 0.0
         self.misses = 0                 # missed readings in a row
         self.stopping = False           # repeat STOP until the Arduino confirms
-        self.lock = threading.RLock()
-        self.running = False
 
     # ----- main loop -----
     def run(self):
@@ -131,8 +139,15 @@ class Station:
         self.device.close()
 
     def step(self):
-        lines = self.device.read_lines()
+        device = self.device
+        lines = device.read_lines()
+        if self.playing and self.clock() - self.looked_at >= 2:
+            self.looked_at = self.clock()
+            if self.find_arduino():             # the real one is back, so the game is over
+                self.set_play(False)
         with self.lock:
+            if device is not self.device:       # switched while we were reading: these lines are old
+                return
             for line in lines:
                 self.handle(line)
             self.tick()
@@ -181,8 +196,8 @@ class Station:
         online = self.control.online(now)
         if online != self.was_online:
             self.was_online = online
-            self.event(now, "online" if online else "offline",
-                       "The Arduino is connected" if online else "The Arduino went quiet")
+            name = "The Arduino" if self.device.source == "real" else "The pretend Arduino"
+            self.event(now, "online" if online else "offline", f"{name} {'is connected' if online else 'went quiet'}")
             if not online:
                 self.face = None
                 if self.control.pump_on_since is not None:
@@ -204,6 +219,33 @@ class Station:
             self.device.send(f"DEMO,{int(self.control.demo)}")
             if self.auto and self.advice:
                 self.request_water("automatic")
+
+    # ----- demo mode: a pretend Arduino while the real one is away -----
+    @property
+    def playing(self):
+        return self.device is not self.home
+
+    def set_play(self, on):
+        """Returns None, or the reason why not. The real Arduino never hears anything while playing."""
+        with self.lock:
+            if on == self.playing or self.home.source == "sim":
+                return None
+            if on and (self.control.online(self.clock()) or self.find_arduino()):
+                return "The real Arduino is plugged in. Unplug it to use demo mode"
+            self.device.close()
+            if on:
+                self.use(FakeDevice(clock=self.clock, demo=True), demo=True)
+            else:
+                self.use(self.home, self.home_demo)
+            self.publish({"type": "status", "status": self.status()})
+            return None
+
+    def set_world(self, **change):
+        with self.lock:
+            if self.device.source != "sim":
+                return False
+            self.device.set_world(**change)
+            return True
 
     # ----- actions -----
     def request_water(self, who):
@@ -293,5 +335,6 @@ class Station:
                 "pump_seconds": round(now - started, 1) if started is not None else 0,
                 "cooldown_left": round(self.control.cooldown_left(now)),
                 "auto": self.auto, "demo": self.control.demo, "face": self.face,
-                "practice": self.practice,
+                "practice": self.practice, "can_switch_demo": self.home.source == "real",
+                "broken": bool(getattr(self.device, "broken", False)),
             }

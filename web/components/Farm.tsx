@@ -3,7 +3,7 @@ import { Droplet, Flower2, Settings as Gear, Square, Volume2, VolumeX, Wheat } f
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
-import { connect, greet, requestWater, setMode, stopPump, useStation, type Mode } from "@/lib/station";
+import { connect, greet, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
 import Panel, { TABS, type Tab } from "./Panel";
 import Words from "./Words";
 
@@ -24,6 +24,8 @@ export default function Farm() {
   const [menu, setMenu] = useState(false);
   const mode = useStation((s) => s.mode);
   const stage = useStation((s) => s.stage);
+  const playing = useStation((s) => s.connected && s.status?.source === "sim");
+  useEffect(() => { if (!playing) setTab((t) => (t === "demo" ? null : t)); }, [playing]);
   const { shown, veil } = useChangeOfScene(mode, entered && !settings?.calm);
 
   useEffect(() => { setSettings(loadSettings()); preloadSounds(); return connect(); }, []);
@@ -60,7 +62,7 @@ export default function Farm() {
       </div>
     </div> : <>
       <header>
-        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A {mode === "rice" ? "rice field" : "farm"} north of Androon Lahore</p><Link /></div>
+        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A {mode === "rice" ? "rice field" : "farm"} north of Androon Lahore</p><Link /><DemoSwitch onStart={() => setTab("demo")} /></div>
         <div className="tools">
           <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
           <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>
@@ -72,11 +74,20 @@ export default function Farm() {
         </div>
       </header>
       <ModeSwitch mode={mode} />
-      <nav aria-label="Panels">{TABS.map(({ id, Icon, name }) => <button key={id} aria-pressed={tab === id} onClick={() => { playTap(); setTab(tab === id ? null : id); }}><Icon aria-hidden />{name}</button>)}</nav>
+      <nav aria-label="Panels">{TABS.filter((t) => t.id !== "demo" || playing).map(({ id, Icon, name }) => <button key={id} aria-pressed={tab === id} onClick={() => { playTap(); setTab(tab === id ? null : id); }}><Icon aria-hidden />{name}</button>)}</nav>
       {tab && <Panel tab={tab} onClose={() => setTab(null)} />}
       <Controls shifted={tab !== null} />
     </>}
   </main>;
+}
+
+/** Only offered while the real Arduino is away. */
+function DemoSwitch({ onStart }: { onStart: () => void }) {
+  const on = useStation((s) => s.status?.source === "sim");
+  const offer = useStation((s) => s.connected && Boolean(s.status?.can_switch_demo && (s.status.source === "sim" || !s.status.online)));
+  if (!offer) return null;
+  return <label className="demo-switch"><span>Demo mode</span>
+    <input type="checkbox" role="switch" checked={on} onChange={async (e) => { const want = e.target.checked; playTap(); if (await setPlay(want) && want) onStart(); }} /></label>;
 }
 
 /** Covers the world for a moment, so one field never flickers into the other. */
@@ -110,7 +121,7 @@ function Link() {
   const connected = useStation((s) => s.connected);
   const status = useStation((s) => s.status);
   const online = connected && status?.online;
-  const text = !connected ? "Plant station is not running" : !online ? "Arduino not connected" : status.source === "sim" ? "Pretend Arduino" : "Live from the Arduino";
+  const text = !connected ? "Plant station is not running" : !online ? "Arduino not connected" : status.source === "sim" ? "Demo. Nothing here is real" : "Live from the Arduino";
   return <span className={!online ? "link" : status.source === "sim" ? "link sim" : "link on"}>{text}</span>;
 }
 

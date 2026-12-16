@@ -6,6 +6,8 @@ import { playFace, playRefusal, setNight, setPouring } from "./sounds";
 export const API = "http://127.0.0.1:8000";
 
 export type Reading = { soil: number; temp: number; hum: number; light: number };
+/** What the demo sliders can change. */
+export type World = Partial<Reading> & { broken?: boolean };
 /** garden = fuzzy logic rules, rice = a decision tree that learned from rice data. The scene follows. */
 export type Mode = "garden" | "rice";
 export type Reason = { text: string; strength?: number; vote?: number; answer?: "yes" | "no"; seen?: string };
@@ -17,6 +19,8 @@ export type Status = {
   opinions: { garden: Opinion; rice: Opinion } | null;
   may_water: boolean; reason: string; pump_on: boolean; pump_seconds: number; cooldown_left: number;
   auto: boolean; demo: boolean; face: string | null;
+  can_switch_demo: boolean;        // false when the station only has a pretend Arduino
+  broken: boolean;                 // demo mode: the pretend sensor is broken
   practice: boolean;               // true = the Arduino has no pump wired yet
 };
 export type LogEvent = { ts: number; kind: string; detail: string; source: string };
@@ -59,6 +63,20 @@ export const pumping = (s: State) => !s.preview && s.connected && Boolean(s.stat
 export const currentFace = (s: State): Face => s.preview ?? s.face;
 export const live = (s: State) => s.connected && Boolean(s.status?.online);
 
+/** Demo mode on or off. True when it worked. */
+export async function setPlay(on: boolean): Promise<boolean> {
+  setPreview(null);
+  try {
+    const r = await post(`/play/${on}`);
+    if (!r.ok) say(`${r.reason}.`);
+    return r.ok;
+  } catch { say("I cannot reach the plant station."); return false; }
+}
+export async function setWorld(world: World) {
+  const query = new URLSearchParams(Object.entries(world).map(([k, v]) => [k, String(v)]));
+  try { await post(`/world?${query}`); } catch { say("The sliders only work in demo mode."); }
+}
+
 let choseAt = -1e9;                 // a message already on its way must not undo a fresh choice
 let previewTimer = 0, previewAt = 0;
 
@@ -79,8 +97,22 @@ function changeFace(face: Face, withSound: boolean) {
   syncLoops();
 }
 
+async function loadPast() {
+  try {
+    const [points, events] = await Promise.all([
+      fetch(`${API}/history?hours=1&limit=900`).then((r) => r.json()),
+      fetch(`${API}/events?limit=60`).then((r) => r.json()),
+    ]);
+    setState({ points: points.filter((p: { valid: number }) => p.valid), events });
+  } catch { /* the socket will report a lost service */ }
+}
+
 function takeStatus(status: Status, first: boolean) {
   const was = state.status;
+  if (was && was.source !== status.source) {       // real and pretend readings are never drawn in one line
+    setState({ points: [], events: [] });
+    void loadPast();
+  }
   const points = [...state.points];
   const last = points.at(-1);
   if (status.reading && status.reading_ok && (!last || status.ts - last.ts > 1.5)) {
@@ -104,16 +136,7 @@ export function connect(): () => void {
     let first = true;
     const ws = new WebSocket(API.replace("http", "ws") + "/live");
     socket = ws;
-    ws.onopen = async () => {
-      setState({ connected: true });
-      try {
-        const [points, events] = await Promise.all([
-          fetch(`${API}/history?hours=1&limit=900`).then((r) => r.json()),
-          fetch(`${API}/events?limit=60`).then((r) => r.json()),
-        ]);
-        if (socket === ws) setState({ points: points.filter((p: { valid: number }) => p.valid), events });
-      } catch { /* the socket will report a lost service */ }
-    };
+    ws.onopen = () => { setState({ connected: true }); void loadPast(); };
     ws.onmessage = (m) => {
       const message = JSON.parse(m.data);
       if (message.type === "status") { takeStatus(message.status, first); first = false; }

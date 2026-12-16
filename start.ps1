@@ -1,5 +1,5 @@
 # Starts Naweerah: the Python station and the website.
-#   .\start.ps1            uses the Arduino if it is plugged in, otherwise a pretend one
+#   .\start.ps1            uses the Arduino, or demo mode until it is plugged in
 #   .\start.ps1 -Pretend   always the pretend one
 #   .\start.ps1 -Demo      30 second rest between waterings instead of 10 minutes
 #   .\start.ps1 -Build     rebuild the website first (after changing its code)

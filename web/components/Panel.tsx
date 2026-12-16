@@ -1,12 +1,13 @@
 "use client";
-import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { FACES, MOODS } from "@/lib/moods";
-import { API, live, setAuto, setPreview, setStage, setState, useStation, type Day, type LogEvent, type Opinion } from "@/lib/station";
+import { API, live, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 
-export type Tab = "live" | "why" | "log" | "year" | "moods";
+export type Tab = "demo" | "live" | "why" | "log" | "year" | "moods";
 export const TABS: { id: Tab; Icon: LucideIcon; name: string }[] = [
+  { id: "demo", Icon: SlidersHorizontal, name: "Demo" },
   { id: "live", Icon: Activity, name: "Live" },
   { id: "why", Icon: Scale, name: "Why?" },
   { id: "log", Icon: BookOpen, name: "Diary" },
@@ -17,12 +18,60 @@ export const TABS: { id: Tab; Icon: LucideIcon; name: string }[] = [
 export default function Panel({ tab, onClose }: { tab: Tab; onClose: () => void }) {
   return <aside className="panel" aria-label={TABS.find((t) => t.id === tab)!.name}>
     <button className="close" onClick={onClose} aria-label="Close panel"><X aria-hidden /></button>
+    {tab === "demo" && <Demo />}
     {tab === "live" && <Live />}
     {tab === "why" && <Why />}
     {tab === "log" && <Diary />}
     {tab === "year" && <Year />}
     {tab === "moods" && <Moods />}
   </aside>;
+}
+
+// 0 % = dry air (1009), 100 % = water (430), as in python/control.py
+const toSoil = (moist: number) => Math.round(1009 - 5.79 * moist);
+const SCENES: { name: string; world: World }[] = [
+  { name: "Thirsty", world: { soil: toSoil(20), temp: 26, hum: 45, light: 600 } },
+  { name: "Just right", world: { soil: toSoil(70), temp: 24, hum: 55, light: 600 } },
+  { name: "Soaked", world: { soil: toSoil(95), temp: 22, hum: 85, light: 350 } },
+  { name: "Heat wave", world: { soil: toSoil(62), temp: 43, hum: 18, light: 950 } },
+  { name: "Cold morning", world: { soil: toSoil(70), temp: 6, hum: 80, light: 300 } },
+  { name: "Night", world: { soil: toSoil(70), temp: 18, hum: 65, light: 20 } },
+];
+
+/** A pretend plant to play with while the real Arduino is away. */
+function Demo() {
+  const s = useStation((x) => x.status);
+  const r = s?.reading;
+  if (!s || !r || s.source !== "sim") return <><h2>Play with a pretend plant</h2><p className="hint">Waking it up.</p></>;
+  return <>
+    <h2>Play with a pretend plant</h2>
+    <p className="stamp">Nothing here is real, and the real pump never moves. Demo mode ends by itself when you plug the Arduino in.</p>
+    <div className="scenes">{SCENES.map(({ name, world }) => <button key={name} onClick={() => void setWorld({ ...world, broken: false })}>{name}</button>)}</div>
+    <Slider label="Soil moisture" unit="%" min={0} max={100} value={(1009 - r.soil) / 5.79} send={(v) => setWorld({ soil: toSoil(v) })} />
+    <Slider label="Temperature" unit=" °C" min={0} max={50} value={r.temp} send={(v) => setWorld({ temp: v })} />
+    <Slider label="Humidity" unit="%" min={0} max={100} value={r.hum} send={(v) => setWorld({ hum: v })} />
+    <Slider label="Light" unit="" min={0} max={1023} value={r.light} send={(v) => setWorld({ light: v })} />
+    <label className="switch"><input type="checkbox" checked={s.broken} onChange={(e) => void setWorld({ broken: e.target.checked })} />
+      <span><b>Break the sensor</b>See how watering is blocked until it works again.</span></label>
+    <p className="hint">Then press Water now and watch the soil get wetter. It dries again slowly. &quot;Why?&quot; shows what each advisor thinks.</p>
+  </>;
+}
+
+/** Follows the pretend sensor, except while it is being moved. */
+function Slider({ label, unit, min, max, value, send }: { label: string; unit: string; min: number; max: number; value: number; send: (v: number) => void }) {
+  const [held, setHeld] = useState<number | null>(null);
+  const timers = useRef({ send: 0, free: 0 });
+  useEffect(() => { const t = timers.current; return () => { window.clearTimeout(t.send); window.clearTimeout(t.free); }; }, []);
+  const move = (v: number) => {
+    const t = timers.current;
+    setHeld(v);
+    window.clearTimeout(t.send);
+    window.clearTimeout(t.free);
+    t.send = window.setTimeout(() => send(v), 80);
+    t.free = window.setTimeout(() => setHeld(null), 1200);
+  };
+  const shown = Math.round(Math.min(max, Math.max(min, held ?? value)));
+  return <label className="slide"><span>{label}</span><b>{shown}{unit}</b><input type="range" min={min} max={max} value={shown} onChange={(e) => move(+e.target.value)} /></label>;
 }
 
 function Live() {
@@ -32,7 +81,7 @@ function Live() {
   const live = connected && status?.online;
   return <>
     <h2>How is the plant?</h2>
-    {status?.source === "sim" && <p className="stamp">Pretend Arduino. These are not real readings.</p>}
+    {status?.source === "sim" && <p className="stamp">Demo mode. These are not real readings.</p>}
     {!live && <p className="warn"><TriangleAlert aria-hidden />Offline. {points.length ? "These are the last readings I have." : "No readings yet."}</p>}
     {live && status && !status.reading_ok && <p className="warn"><TriangleAlert aria-hidden />Sensor error. Watering is blocked, and the lines below are the last good readings.</p>}
     {live && status?.soil_label && <div className={`soil ${status.soil_label}`}>

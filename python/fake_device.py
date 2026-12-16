@@ -20,6 +20,7 @@ class FakeDevice:
         self.clock, self.nap = clock, nap
         self.cooldown = DEMO_COOLDOWN_S if demo else COOLDOWN_S
         self.soil, self.temp, self.hum, self.light = soil, 24.0, 52.0, 420
+        self.held = {}                  # weather chosen on the website, instead of the slow changes below
         self.broken = False             # True = DHT22 fault
         self.unplugged = False          # True = silent and deaf
         self.pump_since = None
@@ -52,6 +53,15 @@ class FakeDevice:
                 self.out.append("PUMP,1")
         return True
 
+    def set_world(self, soil=None, temp=None, hum=None, light=None, broken=None):
+        """Demo sliders. Soil starts from the chosen value and then dries or gets watered as usual."""
+        if soil is not None:
+            self.soil = float(soil)
+        self.held.update({k: v for k, v in (("temp", temp), ("hum", hum), ("light", light)) if v is not None})
+        if broken is not None:
+            self.broken = broken
+        self.last_data = 0                                      # show it at once
+
     def read_lines(self):
         if self.nap:
             time.sleep(self.nap)
@@ -71,6 +81,8 @@ class FakeDevice:
             self.last_data = now
             self.temp, self.hum = 24 + 1.5 * math.sin(now / 90), 52 + 4 * math.sin(now / 130)
             self.light = int(430 + 60 * math.sin(now / 70))
+            for name, value in list(self.held.items()):
+                setattr(self, name, value)
             self.out.append("ERR,dht" if self.broken else
                             f"DATA,{int(self.soil)},{self.temp:.1f},{self.hum:.1f},{self.light}")
         face = self._face(now)
@@ -106,4 +118,8 @@ class FakeDevice:
             return "wet"
         if self.last_stop is not None and now - self.last_stop < self.cooldown:
             return "cooldown"
-        return "happy"
+        if self.temp > 38:
+            return "hot"
+        if self.temp < 12:
+            return "cold"
+        return "dark" if self.light < 150 else "happy"

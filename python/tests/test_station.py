@@ -336,3 +336,80 @@ def test_mode_survives_restart():
     rig.station.set_stage(4)
     again = Station(rig.device, rig.db, demo=True, clock=lambda: rig.now)
     assert (again.mode, again.stage) == ("rice", 4)
+
+
+# ----- demo mode -----
+class AbsentArduino:
+    """A real port with nothing on it. Remembers what was sent to it."""
+    source = "real"
+
+    def __init__(self):
+        self.sent, self.lines = [], []
+
+    def read_lines(self):
+        lines, self.lines = self.lines, []
+        return lines
+
+    def send(self, line):
+        self.sent.append(line)
+        return True
+
+    def close(self):
+        pass
+
+
+def real_rig():
+    rig = Rig()
+    rig.device = AbsentArduino()
+    rig.db = Database(":memory:")
+    rig.station = Station(rig.device, rig.db, clock=lambda: rig.now, publish=rig.messages.append)
+    rig.station.find_arduino = lambda: None
+    return rig
+
+
+def test_demo_mode_waters_without_telling_the_real_arduino():
+    rig = real_rig()
+    assert rig.station.set_play(True) is None
+    rig.station.device.nap = 0
+    rig.run(3)
+    rig.device.sent.clear()
+    assert rig.station.set_world(soil=900)
+    rig.run(1)
+    assert rig.station.advice == 1
+    assert rig.station.request_water("website").allowed
+    rig.run(3)
+    status = rig.station.status()
+    assert status["source"] == "sim" and status["pump_on"] and status["reading"]["soil"] < 900
+    rig.run(10)
+    assert rig.device.sent == []
+    assert rig.db.history(0, "real", 100) == [] and rig.db.real_days() == []
+
+
+def test_demo_mode_ends_when_the_arduino_is_plugged_in():
+    rig = real_rig()
+    rig.station.set_play(True)
+    rig.station.device.nap = 0
+    rig.run(3)
+    rig.station.set_auto(True)
+    rig.station.find_arduino = lambda: "COM3"
+    rig.run(3)
+    assert not rig.station.playing
+    status = rig.station.status()
+    assert status["source"] == "real" and status["reading"] is None and status["auto"] is False
+
+
+def test_demo_mode_and_its_sliders_are_refused_with_a_real_arduino():
+    rig = real_rig()
+    rig.device.lines = ["DATA,800,22.0,50.0,400"]
+    rig.run(1)
+    assert "plugged in" in rig.station.set_play(True)
+    assert not rig.station.playing
+    assert rig.station.set_world(soil=100) is False
+
+
+def test_demo_weather_changes_her_face():
+    rig = Rig(soil=620)
+    for change, face in (({"temp": 42}, "hot"), ({"temp": 5}, "cold"), ({"temp": 22, "light": 20}, "dark"), ({"broken": True}, "error")):
+        rig.station.set_world(**change)
+        rig.run(5)
+        assert rig.station.face == face

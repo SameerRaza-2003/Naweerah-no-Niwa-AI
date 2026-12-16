@@ -1,7 +1,7 @@
 """Local service between the Arduino and the website.
 
-    python api.py                 the real Arduino if one is plugged in, otherwise a pretend one
-    python api.py --real          always the real one (waits until it is plugged in)
+    python api.py                 the real Arduino. Demo mode until it is plugged in
+    python api.py --real          the same, but starts with demo mode off
     python api.py --fake          always the pretend one
 """
 import argparse
@@ -26,7 +26,7 @@ from simulate_year import simulate
 WEBSITE = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 
-def create_app(device, db_path=DEFAULT_PATH, demo=False):
+def create_app(device, db_path=DEFAULT_PATH, demo=False, play=False):
     listeners: set[asyncio.Queue] = set()
 
     @asynccontextmanager
@@ -42,6 +42,8 @@ def create_app(device, db_path=DEFAULT_PATH, demo=False):
         db = Database(db_path)
         station = app.state.station = Station(
             device, db, demo=demo, publish=lambda m: loop.call_soon_threadsafe(deliver, m))
+        if play:
+            station.set_play(True)
         worker = threading.Thread(target=station.run, daemon=True)
         worker.start()
         yield
@@ -122,6 +124,21 @@ def create_app(device, db_path=DEFAULT_PATH, demo=False):
         station().set_stage(stage)
         return {"stage": stage}
 
+    @app.post("/play/{state}")
+    def play_mode(state: bool):
+        """Demo mode: a pretend Arduino, only while the real one is not there."""
+        problem = station().set_play(state)
+        return {"ok": problem is None, "reason": problem}
+
+    @app.post("/world")
+    def world(soil: int | None = Query(None, ge=0, le=1023), temp: float | None = Query(None, ge=-10, le=60),
+              hum: float | None = Query(None, ge=0, le=100), light: int | None = Query(None, ge=0, le=1023),
+              broken: bool | None = None):
+        """The demo sliders. Refused when the readings are real."""
+        if not station().set_world(soil=soil, temp=temp, hum=hum, light=light, broken=broken):
+            return JSONResponse({"detail": "Only in demo mode"}, status_code=409)
+        return {"ok": True}
+
     @app.post("/auto/{state}")
     def auto(state: bool):
         station().set_auto(state)
@@ -159,14 +176,13 @@ if __name__ == "__main__":
     import uvicorn
 
     args = argparse.ArgumentParser(description="Naweerah station")
-    args.add_argument("--fake", action="store_true", help="use a pretend Arduino")
-    args.add_argument("--real", action="store_true", help="never fall back to the pretend one")
+    args.add_argument("--fake", action="store_true", help="only a pretend Arduino, never the real one")
+    args.add_argument("--real", action="store_true", help="start with demo mode off")
     args.add_argument("--port", help="for example COM3 (normally found by itself)")
     args.add_argument("--demo", action="store_true", help="short cooldown, for showing the project")
     opts = args.parse_args()
     found = opts.port or find_arduino()
-    fake = opts.fake or not (found or opts.real)
-    demo = opts.demo or fake
-    chosen = FakeDevice(demo=demo) if fake else SerialDevice(opts.port)
-    print("Using a pretend Arduino. Readings are NOT real." if fake else f"Using the real Arduino ({found or 'waiting for it'}).", flush=True)
-    uvicorn.run(create_app(chosen, demo=demo), host="127.0.0.1", port=8000)
+    play = not (opts.fake or opts.real or found)
+    chosen = FakeDevice(demo=True) if opts.fake else SerialDevice(opts.port)
+    print("Demo mode. Readings are NOT real." if opts.fake or play else f"Using the real Arduino ({found or 'waiting for it'}).", flush=True)
+    uvicorn.run(create_app(chosen, demo=opts.demo or opts.fake, play=play), host="127.0.0.1", port=8000)
