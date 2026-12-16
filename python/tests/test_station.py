@@ -38,7 +38,8 @@ class Rig:
     ("DATA,950,125.0,100.0,310", "bad"),        # the real wiring fault we saw
     ("DATA,1006,68.2,10.1,403", "bad"),         # and a second one
     ("DATA,2000,24.3,45.1,310", "bad"),
-    ("ERR,dht", "bad"),
+    ("ERR,dht", "missed"),
+    ("ERR,range", "bad"),
     ("DATA,950,24.3", "junk"),
     ("DATA,1009,17.8,55.8,8155.6,818", "junk"),  # a garbled line we really received
     ("DATA,950,nan,45.1,310", "junk"),
@@ -129,10 +130,31 @@ def test_sensor_fault_stops_pump_and_blocks_watering():
     rig.station.request_water("website")
     rig.run(1)
     rig.device.broken = True
-    rig.run(3)
+    rig.run(5)                                  # two missed readings
     assert not rig.pumping()
     assert rig.station.status()["reading_ok"] is False
     assert rig.station.request_water("website").reason == "No valid sensor reading"
+
+
+def test_one_missed_reading_is_forgiven_but_two_stop_the_pump():
+    rig = Rig()
+    rig.station.request_water("website")
+    rig.run(1)
+    rig.station.handle("ERR,dht")
+    rig.station.tick()
+    assert rig.pumping() and rig.station.status()["reading_ok"]
+    rig.station.handle("ERR,dht")
+    rig.station.tick()
+    assert not rig.pumping()
+
+
+def test_impossible_value_stops_the_pump_at_once():
+    rig = Rig()
+    rig.station.request_water("website")
+    rig.run(1)
+    rig.station.handle("ERR,range")
+    rig.station.tick()
+    assert not rig.pumping()
 
 
 def test_device_stops_itself_when_python_goes_silent():

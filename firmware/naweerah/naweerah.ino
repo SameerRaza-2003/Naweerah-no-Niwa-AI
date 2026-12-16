@@ -49,7 +49,7 @@ Screen screen(U8G2_R0, U8X8_PIN_NONE);
 NaweerahFace naweerah(screen);
 
 int soil, light, temp10, hum10;             // temp10: 198 means 19.8 C
-uint8_t badReads = 0;
+uint8_t badReads = 0;                       // 2 = a real fault. One missed reading is normal
 bool haveReading = false;
 bool dry, wet, dark, hot, cold;
 
@@ -100,7 +100,7 @@ void sendPump() { Serial.print(PUMP_FITTED ? F("PUMP,") : F("PRACTICE,")); }
 
 void startPump() {
   // The last word on safety. Python has already checked the same rules.
-  if (pumpOn || !rested || !linked || !haveReading || badReads || wet) return;
+  if (pumpOn || !rested || !linked || !haveReading || badReads >= 2 || wet) return;
   if (digitalRead(BUTTON_PIN) == LOW) return;   // held or stuck: it could not stop the pump
   if (PUMP_FITTED) digitalWrite(RELAY_PIN, RELAY_ON);
   pumpOn = true;
@@ -158,7 +158,7 @@ void checkPump() {
   if (pouting && now - stoppedAt >= POUT) pouting = false;
   if (!pumpOn) return;
   if (now - pumpStart >= MAX_RUN) stopPump(F("limit"));
-  else if (badReads) stopPump(F("error"));
+  else if (badReads >= 2) stopPump(F("error"));
   else if (now - lastHeard >= LINK_TIMEOUT) stopPump(F("link"));
 }
 
@@ -262,7 +262,7 @@ void readSensors(unsigned long now) {
   // Limits for a plant in a room. Bad wiring has given 125 C and 68 C.
   if (temp10 < -100 || temp10 > 600 || hum10 > 1000) {
     Serial.println(F("ERR,range"));
-    if (badReads < 255) badReads++;
+    badReads = 2;                           // an impossible value gets no second chance
     return;
   }
   badReads = 0;

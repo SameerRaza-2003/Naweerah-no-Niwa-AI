@@ -124,7 +124,7 @@ function Moods() {
   useEffect(() => () => setPreview(null), []);
   return <>
     <h2>Her moods</h2>
-    <p className="hint">{both ? "Pick one and watch the OLED change with her. It never moves the pump, and ends by itself after 30 seconds." : "The Arduino is not connected, so only the website changes."}</p>
+    <p className="hint">{both ? "Pick one and watch the OLED change with her. It ends by itself after 30 seconds. Watering is the real thing: it asks for the pump." : "The Arduino is not connected, so only the website changes."}</p>
     <div className="moods">{FACES.map((f) => <button key={f} aria-pressed={preview === f} onClick={() => setPreview(preview === f ? null : f)}>
       <b>{f[0].toUpperCase() + f.slice(1)}</b><span>{MOODS[f].says}</span></button>)}</div>
     {preview && <button className="soft" onClick={() => setPreview(null)}>Back to the real plant</button>}

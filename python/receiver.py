@@ -24,7 +24,7 @@ def parse_line(line: str):
             return "junk", None
         return ("data" if is_possible(values) else "bad"), values
     if parts[0] == "ERR" and len(parts) == 2:
-        return "bad", None
+        return ("missed" if parts[1] == "dht" else "bad"), None
     # PRACTICE means the Arduino went through the motions, but no pump is wired yet
     if parts[0] in ("PUMP", "PRACTICE") and len(parts) >= 2 and parts[1] in ("0", "1"):
         kind = parts[0].lower()
@@ -115,6 +115,7 @@ class Station:
         self.practice = False           # True once the Arduino says it has no pump yet
         self.was_online = False
         self.last_rec = 0.0
+        self.misses = 0                 # missed readings in a row
         self.stopping = False           # repeat STOP until the Arduino confirms
         self.lock = threading.RLock()
         self.running = False
@@ -140,7 +141,13 @@ class Station:
         if kind == "junk":
             return
         self.control.heard(now)
+        if kind == "missed":                    # the DHT22 skips one now and then; two in a row is a fault
+            self.misses += 1
+            if self.misses < 2:
+                return
+            kind = "bad"
         if kind == "data":
+            self.misses = 0
             self.reading, self.reading_ok, self.fault = value, True, False
             self.advice = self.advisor(value)
             self.control.reading(value["soil"], now)

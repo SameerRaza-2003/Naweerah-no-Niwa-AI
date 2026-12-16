@@ -21,10 +21,10 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | LEDs and buzzer | Skipped on purpose |
 | Button (D10) | Done. Changes pages, and stopped a practice watering |
 | Relay (D7) | Wired. Turns on with **LOW** (user heard clicks only for LOW). `PUMP_FITTED` is now `true` |
-| Pump | **Not wired yet** |
+| Pump | Wired and ran for 1 s on the real board (user confirmed). Full 10 s run and button stop with the real pump **not tested yet** |
 | Trained AI model | Not started. Needs real soil readings. Advice is a plain threshold rule until then |
 
-**Next actions, in order:** wire the pump, DHT22 misses.
+**Next actions, in order:** full pump run, button stop with the real pump, then the website with the real pump.
 
 Run everything with `.\start.ps1` (add `-Pretend`, `-Demo` or `-Build`), then open http://localhost:3000. The user has IDM: never let a browser request audio or zip files, or it floods them with pop-ups.
 
@@ -133,7 +133,7 @@ pump BLACK --> Battery -          Arduino GND --> relay GND
 
 - Use **NO, not NC**, so the pump is off by default.
 - The diode backwards shorts the batteries. Check it before connecting power.
-- Use **3 AA alkaline cells** in the 4-slot holder, with a wire in the 4th slot (about 4.5 V).
+- The user runs it on **4 AA cells (6 V)**: it did not run with 3, probably because the empty slot was not bridged. Check that the pump is rated for 6 V.
 - **Never run the pump dry.** It sits fully under water: water enters the hole and leaves by the nozzle.
 - Keep the tube's far end **above the water level**, or water can keep flowing with the pump off.
 - Keep water away from the laptop, Arduino and breadboard.
@@ -142,7 +142,7 @@ pump BLACK --> Battery -          Arduino GND --> relay GND
 ## 9. Safety rules that must not be weakened
 
 - The AI only advises. Only `CMD,PUMP`, sent by the control layer, can start the pump.
-- The Arduino enforces every limit itself: 10 s maximum run, 10 min cooldown, pump off at boot, on bad data and after 10 s without a message from Python.
+- The Arduino enforces every limit itself: 10 s maximum run, 10 min cooldown, pump off at boot, on an impossible value or two missed DHT22 readings in a row, and after 10 s without a message from Python.
 - Any button press while watering stops the pump at once and starts the cooldown.
 - Simulated data is labelled wherever it is shown, and never trains or scores the model.
 

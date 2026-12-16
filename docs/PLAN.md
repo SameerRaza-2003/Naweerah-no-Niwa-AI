@@ -47,7 +47,7 @@ Next.js website: 3D farm, Naweerah, plant, statistics
 | Python to Arduino | `DEMO,0` / `DEMO,1` | Rest for 10 minutes, or 30 s for showing the project |
 | Python to Arduino | `SHOW,a` to `SHOW,m`, `SHOW,-` | Try a face for up to 30 s. Real watering and STOP always take over |
 
-Safety, starting values: 10 s maximum run, 10 min cooldown (shorter demo mode, clearly labelled), pump off at boot, on bad data, and after 10 s of silence. A manual stop also starts the cooldown.
+Safety, starting values: 10 s maximum run, 10 min cooldown (shorter demo mode, clearly labelled), pump off at boot, on an impossible value or two missed readings in a row, and after 10 s of silence. A manual stop also starts the cooldown.
 
 ## 5. Naweerah on the OLED
 The screen is one colour, so blush is drawn as small slanted cheek lines. Faces are drawn with U8g2 shapes and small flash-stored images, in page-buffer mode. Text is romaji, because Japanese fonts take too much space.

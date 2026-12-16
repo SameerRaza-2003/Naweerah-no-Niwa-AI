@@ -47,7 +47,7 @@ export function useStation<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state), () => pick(state));
 }
 
-export const pumping = (s: State) => (s.preview ? s.preview === "watering" : s.connected && Boolean(s.status?.online && s.status.pump_on));
+export const pumping = (s: State) => !s.preview && s.connected && Boolean(s.status?.online && s.status.pump_on);
 export const currentFace = (s: State): Face => s.preview ?? s.face;
 export const live = (s: State) => s.connected && Boolean(s.status?.online);
 
@@ -160,6 +160,7 @@ export async function setAuto(on: boolean) {
  * null = back to the real plant.
  */
 export function setPreview(face: Face | null) {
+  if (face === "watering") { void requestWater(); return; }    // never pretend: she waters only when the pump runs
   if (!face && !state.preview) return;
   window.clearTimeout(previewTimer);
   previewAt = performance.now();
