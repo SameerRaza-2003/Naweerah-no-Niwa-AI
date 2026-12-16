@@ -1,14 +1,16 @@
 "use client";
-// The subject plant: a potted flower with a face that feels what the sensors feel.
+// The subject plant: a potted flower, or potted rice, with a face that feels what the sensors feel.
 import { useCursor } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { currentFace, getState, pumping, useStation } from "@/lib/station";
+import { growth, makeBlade, makeEar } from "./RiceField";
 
 export const PLANT_AT = new THREE.Vector3(0.78, 0, 0.1);
 const { damp, clamp } = THREE.MathUtils;
 const color = (hex: string) => new THREE.Color(hex);
+const leafTint = new THREE.Color();
 const TINT = { fresh: color("#5cc25a"), tired: color("#b9ad57"), pink: color("#ff9ec4"), pale: color("#d9b3a2"), wet: color("#4f3222"), dry: color("#b08a63") };
 
 function makeLeaf() {
@@ -31,9 +33,15 @@ const makePot = () => new THREE.LatheGeometry(
   [[0, 0], [0.23, 0], [0.26, 0.03], [0.35, 0.42], [0.39, 0.42], [0.4, 0.45], [0.4, 0.53], [0.37, 0.55], [0.34, 0.53], [0.33, 0.48]]
     .map(([x, y]) => new THREE.Vector2(x, y)), 40);
 
+/** Where the leaves of the potted rice stand, how far they lean, and which of them carry grain. */
+const TUFT = Array.from({ length: 34 }, (_, i) => {
+  const out = Math.sqrt(i / 34);
+  return { turn: i * 2.4, out: out * 0.1, lean: 0.06 + out * 0.4, size: 0.86 + ((i * 7) % 10) * 0.028, ear: i % 4 === 1 };
+});
+
 type Refs = React.RefObject<(THREE.Group | null)[]>;
 
-export default function Plant({ onOpen, calm }: { onOpen: () => void; calm: boolean }) {
+export default function Plant({ onOpen, calm, rice }: { onOpen: () => void; calm: boolean; rice: number }) {
   const root = useRef<THREE.Group>(null);
   const stems = useRef<(THREE.Group | null)[]>([]);
   const leaves = useRef<(THREE.Group | null)[]>([]);
@@ -44,6 +52,10 @@ export default function Plant({ onOpen, calm }: { onOpen: () => void; calm: bool
   const leaf = useMemo(makeLeaf, []);
   const petal = useMemo(makePetal, []);
   const pot = useMemo(makePot, []);
+  const tuft = useRef<(THREE.Group | null)[]>([]);
+  const pool = useRef<THREE.Mesh>(null);
+  const blade = useMemo(() => makeBlade(0.75, 0.03, 7), []);
+  const ear = useMemo(() => makeEar(11), []);
   const feel = useRef({ droop: 0, wet: 0.5 });
   const [hover, setHover] = useState(false);
   useCursor(hover);
@@ -63,7 +75,11 @@ export default function Plant({ onOpen, calm }: { onOpen: () => void; calm: bool
     const sway = calm ? 0 : Math.sin(t * 1.3) * 0.035 + (on ? Math.sin(t * 7) * 0.03 : 0);
     stems.current.forEach((g, i) => { if (g) { g.rotation.z = sway - q.droop * (0.1 + i * 0.22); g.rotation.x = q.droop * 0.12 * i; } });
     leaves.current.forEach((g, i) => { if (g) g.rotation.x = 0.85 + q.droop * 1.3 + (calm ? 0 : Math.sin(t * 1.7 + i) * 0.04); });
-    leafMat.color.lerpColors(TINT.fresh, TINT.tired, q.droop);
+    tuft.current.forEach((g, i) => {
+      if (g) g.rotation.x = TUFT[i].lean + q.droop * (0.35 + TUFT[i].out * 5) + (calm ? 0 : Math.sin(t * 1.4 + i * 0.7) * 0.025 + (on ? Math.sin(t * 7 + i) * 0.02 : 0));
+    });
+    if (pool.current) { pool.current.position.y = 0.46 + q.wet * 0.055; pool.current.visible = q.wet > 0.25; }      // no standing water on dry soil
+    leafMat.color.lerpColors(rice ? leafTint.set(growth(rice).leaf) : TINT.fresh, TINT.tired, q.droop);
     petalMat.color.lerpColors(TINT.pink, TINT.pale, q.droop * 0.8);
     soilMat.color.lerpColors(TINT.dry, TINT.wet, q.wet);
     if (bloom.current) {
@@ -85,10 +101,18 @@ export default function Plant({ onOpen, calm }: { onOpen: () => void; calm: bool
     </group>
     <group ref={root} onClick={(e) => { e.stopPropagation(); onOpen(); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
-      <mesh geometry={pot} castShadow receiveShadow><meshToonMaterial color="#ee8f67" side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={pot} castShadow receiveShadow><meshToonMaterial color={rice ? "#4fa9a6" : "#ee8f67"} side={THREE.DoubleSide} /></mesh>
       <mesh position-y={0.5} rotation-x={-Math.PI / 2} material={soilMat} receiveShadow><circleGeometry args={[0.345, 32]} /></mesh>
       <PotFace face={face} />
-      <group position-y={0.49}>
+      {rice > 0 ? <>
+        <mesh ref={pool} position-y={0.5} rotation-x={-Math.PI / 2}><circleGeometry args={[0.34, 32]} /><meshBasicMaterial color="#bfe6ee" transparent opacity={0.62} /></mesh>
+        <group position-y={0.48} scale={0.62 + growth(rice).height * 0.85}>{TUFT.map((b, i) => <group key={i} rotation-y={b.turn}>
+          <group ref={(g) => { tuft.current[i] = g; }} position-z={b.out} scale={b.size * 0.78}>
+            <mesh geometry={blade} material={leafMat} castShadow />
+            {b.ear && growth(rice).grain > 0 && <mesh geometry={ear} position={[0, 0.74, 0.28]} castShadow><meshToonMaterial color="#f0c453" /></mesh>}
+          </group>
+        </group>)}</group>
+      </> : <group position-y={0.49}>
         <Stem index={0} stems={stems} mat={leafMat}>
           <Leaves at={0.08} turn={0.5} refs={leaves} from={0} geo={leaf} mat={leafMat} size={1.1} />
           <Stem index={1} stems={stems} mat={leafMat}>
@@ -101,7 +125,7 @@ export default function Plant({ onOpen, calm }: { onOpen: () => void; calm: bool
             </Stem>
           </Stem>
         </Stem>
-      </group>
+      </group>}
     </group>
   </>;
 }

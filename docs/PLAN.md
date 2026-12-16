@@ -101,7 +101,7 @@ Changed on 16 December 2026: the code-made sounds were replaced by real recordin
 |---|---|
 | Live | Soil, temperature, humidity, light, link status |
 | Work log | Each watering, who or what triggered it, why it stopped |
-| Why? | AI advice beside the control layer's decision and reason |
+| Why? | The chosen advisor's reasons beside the control layer's decision. The rice mode also shows the tree's scores |
 | Year | Soil, climate and watering by season, in Islamabad terms: winter, spring, summer, monsoon, autumn |
 | Compare | This season against the others; simulated and real data visibly different |
 | Controls | Water now (still checked by the control layer), and a large STOP |
@@ -116,6 +116,7 @@ Creative views: a year ring of 365 petals coloured by soil moisture, a seasonal 
 - The service alone owns the USB port, so it must be closed before uploading sketches.
 - API: `GET /status`, `/history`, `/seasons`, `/events`; `POST /pump/request`, `/pump/stop`, `/auto/{on}`, `/show/{face}`; `WS /live`. It listens on localhost only.
 - Reject impossible values, such as the 125 C / 100 % seen during wiring.
+- **Two advisors, one switch (17 December 2026, chosen by the user).** Garden = fuzzy logic written by us. Rice field = a decision tree trained on the public "Dataset for Rice Irrigation System" (doi 10.17632/6tgywdm28j.2, CC BY 4.0). Changing mode turns automatic watering off and never changes the safety rules.
 - **Simulated data never trains or scores the model.** Recommended labels: the user marks "needs water" by checking the soil by hand, so the tree isn't just copying the threshold rule.
 - Python 3.14 is the default and 3.11 is also installed. Try 3.14 first, then 3.11 if a package fails.
 

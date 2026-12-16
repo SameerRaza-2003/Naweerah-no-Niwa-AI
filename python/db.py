@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS events (
     source TEXT NOT NULL CHECK (source IN ('real', 'sim'))
 );
 CREATE INDEX IF NOT EXISTS events_ts ON events (source, ts);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 
@@ -51,6 +52,14 @@ class Database:
                 " ai_recommendation, pump_state, source) VALUES (?,?,?,?,?,?,?,?,?)",
                 (ts, values.get("soil"), values.get("temp"), values.get("hum"),
                  values.get("light"), int(valid), advice, int(pump_on), source))
+
+    def setting(self, key, default):
+        row = self.con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else default
+
+    def save_setting(self, key, value):
+        with self.con:
+            self.con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, value))
 
     def add_event(self, ts, kind, detail, source):
         with self.con:

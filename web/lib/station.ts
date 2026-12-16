@@ -6,9 +6,15 @@ import { playFace, playRefusal, setNight, setPouring } from "./sounds";
 export const API = "http://127.0.0.1:8000";
 
 export type Reading = { soil: number; temp: number; hum: number; light: number };
+/** garden = fuzzy logic rules, rice = a decision tree that learned from rice data. The scene follows. */
+export type Mode = "garden" | "rice";
+export type Reason = { text: string; strength?: number; vote?: number; answer?: "yes" | "no"; seen?: string };
+export type Opinion = { water: 0 | 1; score: number; why: Reason[]; rows?: number };
 export type Status = {
   ts: number; online: boolean; source: "real" | "sim"; reading: Reading | null; reading_ok: boolean;
-  soil_label: "DRY" | "OK" | "WET" | null; moisture: number | null; advice: 0 | 1 | null; advisor: string;
+  soil_label: "DRY" | "OK" | "WET" | null; moisture: number | null; advice: 0 | 1 | null;
+  mode: Mode; stage: number;       // who advises, and the growth stage of the rice
+  opinions: { garden: Opinion; rice: Opinion } | null;
   may_water: boolean; reason: string; pump_on: boolean; pump_seconds: number; cooldown_left: number;
   auto: boolean; demo: boolean; face: string | null;
   practice: boolean;               // true = the Arduino has no pump wired yet
@@ -24,6 +30,8 @@ export type State = {
   receivedAt: number;              // this computer's clock, for smooth counters
   face: Face;                      // what the OLED is showing
   preview: Face | null;            // a mood being tried out, here and on the OLED
+  mode: Mode;
+  stage: number;
   points: Point[];
   events: LogEvent[];
   season: Season | null;           // season being looked at in the Year tab
@@ -33,7 +41,7 @@ export type State = {
 
 let state: State = {
   connected: false, status: null, receivedAt: 0, face: "boot", preview: null,
-  points: [], events: [], season: null, patted: 0, notice: null,
+  mode: "garden", stage: 1, points: [], events: [], season: null, patted: 0, notice: null,
 };
 const listeners = new Set<() => void>();
 
@@ -51,6 +59,7 @@ export const pumping = (s: State) => !s.preview && s.connected && Boolean(s.stat
 export const currentFace = (s: State): Face => s.preview ?? s.face;
 export const live = (s: State) => s.connected && Boolean(s.status?.online);
 
+let choseAt = -1e9;                 // a message already on its way must not undo a fresh choice
 let previewTimer = 0, previewAt = 0;
 
 function syncLoops() {
@@ -79,6 +88,7 @@ function takeStatus(status: Status, first: boolean) {
     if (points.length > 900) points.shift();
   }
   setState({ status, points, receivedAt: performance.now() });
+  if (performance.now() > choseAt + 1500) setState({ mode: status.mode, stage: status.stage });
   if (!status.online) changeFace("offline", !first && Boolean(was?.online));
   else if (isFace(status.face)) changeFace(status.face, !first);
   if (status.online && status.pump_on && state.preview) { window.clearTimeout(previewTimer); setState({ preview: null }); }
@@ -151,6 +161,15 @@ export async function stopPump() {
     if (!r.sent) say("STOP could not reach the Arduino! Unplug the pump battery to be safe.");
   } catch { say("STOP could not be sent! Unplug the pump battery to be safe."); }
 }
+async function choose(change: Partial<State>, path: string) {
+  const before = { mode: state.mode, stage: state.stage };
+  choseAt = performance.now();
+  setState(change);
+  if (!state.connected) return;      // the scene may still change, there is just nobody to advise
+  try { await post(path); } catch { choseAt = -1e9; setState(before); say("I cannot reach the plant station."); }
+}
+export const setMode = (mode: Mode) => choose({ mode }, `/mode/${mode}`);
+export const setStage = (stage: number) => choose({ stage }, `/stage/${stage}`);
 export async function setAuto(on: boolean) {
   try { await post(`/auto/${on}`); } catch { say("I cannot reach the plant station."); }
 }

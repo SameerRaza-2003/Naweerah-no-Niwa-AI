@@ -1,8 +1,8 @@
 "use client";
-import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, Smile, TriangleAlert, Unplug, X, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FACES, MOODS } from "@/lib/moods";
-import { API, live, setAuto, setPreview, setState, useStation, type Day, type LogEvent } from "@/lib/station";
+import { API, live, setAuto, setPreview, setStage, setState, useStation, type Day, type LogEvent, type Opinion } from "@/lib/station";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 
 export type Tab = "live" | "why" | "log" | "year" | "moods";
@@ -51,12 +51,18 @@ function Why() {
   const s = useStation((x) => x.status);
   const connected = useStation((x) => x.connected);
   const live = connected && s?.online;
+  const mode = useStation((x) => x.mode), stage = useStation((x) => x.stage), rice = mode === "rice";
+  const opinion = live && s.mode === mode ? s.opinions?.[mode] : null;
+  const other = live ? s.opinions?.[rice ? "garden" : "rice"] : null;
   const advice = !live || s.advice === null ? "No advice" : s.advice ? "Water it" : "No water needed";
   return <>
     <h2>Who decides?</h2>
     <div className="vote">
-      <h3>1. The advisor says</h3><b>{advice}</b>
-      <p>It only gives an opinion. Right now it is a simple dry or not-dry rule, until the AI model is trained on real soil.</p>
+      <h3>1. {rice ? "The decision tree says" : "The fuzzy logic says"}</h3><b>{advice}</b>
+      <p>{rice ? "It learned from a public rice dataset and looks at soil moisture and growth stage." : "Rules we wrote ourselves. Each can be partly true, and the truer it is, the more it counts."} It only gives an opinion.</p>
+      {rice && <div className="stages" role="group" aria-label="Growth stage of the rice"><span>Growth stage</span>{[1, 2, 3, 4, 5, 6].map((n) => <button key={n} aria-pressed={stage === n} onClick={() => void setStage(n)}>{n}</button>)}</div>}
+      {opinion && (rice ? <TreeWhy opinion={opinion} /> : <FuzzyWhy opinion={opinion} />)}
+      {other && <p className="other">The {rice ? "fuzzy logic" : "decision tree"} would say: <b>{other.water ? "water it" : "no water needed"}</b></p>}
     </div>
     <div className={`vote ${live && s.may_water ? "yes" : "no"}`}>
       <h3>2. The safety rules say</h3><b>{live && s.may_water ? <><Check aria-hidden />Watering is allowed</> : s?.pump_on && live ? <><Droplet aria-hidden />Watering now</> : <><CirclePause aria-hidden />Not now</>}</b>
@@ -69,8 +75,47 @@ function Why() {
       <li>STOP always wins</li>
     </ul>
     <label className="switch"><input type="checkbox" checked={Boolean(s?.auto)} disabled={!live} onChange={(e) => void setAuto(e.target.checked)} />
-      <span><b>Automatic watering</b>Lets the safety rules act on the advice by themselves.</span></label>
+      <span><b>Automatic watering</b>Lets the safety rules act on the advice by themselves. Changing between garden and rice field switches it off.</span></label>
+    {rice && <ModelCard />}
   </>;
+}
+
+function FuzzyWhy({ opinion }: { opinion: Opinion }) {
+  return <div className="why">
+    <div className="need"><span>Need for water</span><b>{opinion.score}<small> / 100</small></b><i><u style={{ width: `${opinion.score}%` }} /></i><small>50 or more means water</small></div>
+    <ol>{opinion.why.map((r) => <li key={r.text}><span>{r.text}</span><em>{Math.round((r.strength ?? 0) * 100)}% true</em></li>)}</ol>
+  </div>;
+}
+
+function TreeWhy({ opinion }: { opinion: Opinion }) {
+  return <div className="why">
+    <ol>{opinion.why.map((r, i) => <li key={i}><span>{r.text}</span><em>{r.seen}, {r.answer}</em></li>)}
+      <li className="end"><span>{opinion.water ? "Water it" : "No water needed"}</span><em>{opinion.score}% of {opinion.rows} similar examples were watered</em></li></ol>
+  </div>;
+}
+
+type Score = { balanced_accuracy: number; precision: number; recall: number };
+type About = { rows: number; doi: string; tree: Score; one_soil_cutoff: Score };
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+/** Where the tree came from, and an honest score. */
+function ModelCard() {
+  const [about, setAbout] = useState<About | null>(null);
+  useEffect(() => {
+    let here = true;
+    fetch(`${API}/model`).then((r) => r.json()).then((d) => { if (here) setAbout(d); }).catch(() => { /* the panel works without it */ });
+    return () => { here = false; };
+  }, []);
+  if (!about) return null;
+  const { tree, one_soil_cutoff: simple } = about;
+  return <div className="model">
+    <h3>How good is the tree?</h3>
+    <table><thead><tr><th>On data it had not seen</th><th>Tree</th><th>One soil cut-off</th></tr></thead><tbody>
+      <tr><td>Balanced accuracy (guessing is 50%)</td><td>{percent(tree.balanced_accuracy)}</td><td>{percent(simple.balanced_accuracy)}</td></tr>
+      <tr><td>Right when it says &quot;water&quot;</td><td>{percent(tree.precision)}</td><td>{percent(simple.precision)}</td></tr>
+      <tr><td>Thirsty moments it notices</td><td>{percent(tree.recall)}</td><td>{percent(simple.recall)}</td></tr>
+    </tbody></table>
+    <p className="hint">Learned from {about.rows.toLocaleString("en")} rows of the &quot;Dataset for Rice Irrigation System&quot; (Walid and Ashar, Mendeley Data, {about.doi}, CC BY 4.0). These scores are for that rice. It has not been tested on our own plant yet.</p>
+  </div>;
 }
 
 const STOP_REASONS: Record<string, string> = { done: "finished", stop: "stopped by hand", limit: "reached the 10 second limit", button: "stopped with the button", link: "lost the laptop link", "link (assumed)": "lost the link", error: "sensor error" };
@@ -85,6 +130,7 @@ function entry(e: LogEvent): [LucideIcon, string] {
     case "manual_stop": return [Hand, `STOP pressed by ${WHO[e.detail] ?? e.detail}`];
     case "refused": return [CirclePause, `Watering refused: ${e.detail}`];
     case "sensor_error": return [TriangleAlert, e.detail];
+    case "mode": return e.detail === "rice" ? [Wheat, "Moved to the rice field. The decision tree advises now."] : [Flower2, "Moved to the garden. The fuzzy logic advises now."];
     case "auto": return [Bot, `Automatic watering turned ${e.detail}`];
     case "online": return [Plug, e.detail];
     case "offline": return [Unplug, e.detail];

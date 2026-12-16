@@ -6,8 +6,9 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { nowSeason } from "@/lib/seasons";
-import { currentFace, getState, useStation, type Season } from "@/lib/station";
+import { currentFace, getState, useStation, type Mode, type Season } from "@/lib/station";
 import Lahore from "./Lahore";
+import RiceField, { inPaddy } from "./RiceField";
 
 const LOOK: Record<Season, { grass: string; blade: string; tree: string[]; flowers: string[]; fall: string }> = {
   spring:  { grass: "#8fd873", blade: "#6cc25a", tree: ["#ffc1d9", "#ffa9cb", "#ffd6e6"], flowers: ["#ff8fb8", "#fff3a8", "#ffffff", "#c79bff"], fall: "#ffb7d2" },
@@ -119,7 +120,7 @@ function Clouds({ calm }: { calm: boolean }) {
 
 const BLADES = 26000, FLOWERS = 210;
 
-function Meadow({ season, calm }: { season: Season; calm: boolean }) {
+function Meadow({ season, calm, rice }: { season: Season; calm: boolean; rice: boolean }) {
   const look = LOOK[season];
   const blades = useRef<THREE.InstancedMesh>(null);
   const petals = useRef<THREE.InstancedMesh>(null);
@@ -146,13 +147,14 @@ function Meadow({ season, calm }: { season: Season; calm: boolean }) {
   }, [time]);
 
   useEffect(() => {
+    const bare = (p: THREE.Vector3, edge: number) => rice && (inPaddy(p.x, p.z, edge) || Math.abs(p.z - 0.02) < 0.6);   // water, or her path
     const r = random(21), o = new THREE.Object3D(), c = new THREE.Color(), tipColor = new THREE.Color();
     for (let i = 0; i < BLADES; i++) {
       const a = r() * Math.PI * 2, d = 0.3 + Math.pow(r(), 0.62) * 12;
       o.position.set(Math.cos(a) * d, 0, Math.sin(a) * d - 2.5);
       o.rotation.set((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.5);
       const patch = 0.75 + 0.35 * Math.sin(o.position.x * 1.7) * Math.cos(o.position.z * 1.3);
-      o.scale.setScalar((0.4 + r() * 0.75) * patch);
+      o.scale.setScalar((0.4 + r() * 0.75) * patch * (bare(o.position, 0.02) ? 0 : 1));
       o.updateMatrix();
       blades.current!.setMatrixAt(i, o.matrix);
       blades.current!.setColorAt(i, c.set(look.grass).lerp(tipColor.set(look.blade), 0.5 + r() * 0.3));
@@ -162,7 +164,7 @@ function Meadow({ season, calm }: { season: Season; calm: boolean }) {
       o.position.set(Math.cos(a) * d, 0.1 + r() * 0.08, Math.sin(a) * d - 2.4);
       if (o.position.z > 0.5 && Math.abs(o.position.x) < 2) o.position.z -= 5;     // keep the front clear
       o.rotation.set(0.35 + r() * 0.3, r() * 6, 0);
-      o.scale.setScalar(0.7 + r() * 0.6);
+      o.scale.setScalar((0.7 + r() * 0.6) * (bare(o.position, 0.06) ? 0 : 1));
       o.updateMatrix();
       petals.current!.setMatrixAt(i, o.matrix);
       centres.current!.setMatrixAt(i, o.matrix);
@@ -172,11 +174,11 @@ function Meadow({ season, calm }: { season: Season; calm: boolean }) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
-  }, [look]);
+  }, [look, rice]);
   useFrame((_, dt) => { if (!calm) time.value += dt; });
 
   return <>
-    <mesh rotation-x={-Math.PI / 2} receiveShadow><circleGeometry args={[70, 64]} /><meshToonMaterial color={look.grass} /></mesh>
+    {!rice && <mesh rotation-x={-Math.PI / 2} receiveShadow><circleGeometry args={[70, 64]} /><meshToonMaterial color={look.grass} /></mesh>}
     {[[-18, -28, 14, 3], [5, -34, 20, 3.4], [26, -29, 15, 2.8], [-38, -34, 16, 4]].map(([x, z, w, h], i) => (
       <mesh key={i} position={[x, -0.6, z]} scale={[w, h, 8]}>
         <sphereGeometry args={[1, 32, 18]} />
@@ -248,15 +250,16 @@ function Falling({ season }: { season: Season }) {
   </instancedMesh>;
 }
 
-export default function World({ calm }: { calm: boolean }) {
+export default function World({ calm, mode, stage }: { calm: boolean; mode: Mode; stage: number }) {
   const season = useStation((s) => s.season) ?? nowSeason();
   const night = useStation(currentFace) === "dark";
-  const { tree } = LOOK[season];
+  const { tree, grass } = LOOK[season];
+  const rice = mode === "rice";
   return <>
     <fog key={season} attach="fog" args={["#d6f1ff", season === "winter" ? 9 : 16, season === "winter" ? 50 : 62]} />
     <Sky /><Lights /><Clouds calm={calm} />
-    <Meadow season={season} calm={calm} />
-    <Fence />
+    <Meadow season={season} calm={calm} rice={rice} />
+    {rice ? <RiceField stage={stage} calm={calm} grass={grass} rain={season === "monsoon"} /> : <Fence />}
     <Lahore calm={calm} night={night} />
     <Tree at={[-8.6, 0, -10.5]} size={1.05} kind={0} colors={tree} />
     <Tree at={[9.4, 0, -10.5]} size={1.2} kind={1} colors={tree} />

@@ -14,11 +14,22 @@ python -m venv .venv                                   # first time only
 Then open http://localhost:3000. If Windows blocks the script, use `powershell -ExecutionPolicy Bypass -File start.ps1`.
 After changing the website's code, add `-Build`. The first start also downloads her voice lines (needs `ffmpeg`).
 
+The switch at the top picks who gives the advice, and the scene follows:
+
+| Mode | Advisor | Looks at |
+|---|---|---|
+| Garden | Fuzzy logic: IF-THEN rules we wrote (`python/advisors.py`) | Soil, temperature, humidity, light |
+| Rice field | Decision tree learned from public data (`python/train_model.py`) | Soil, growth stage |
+
+Neither can move the pump by itself: the safety rules in Python and on the Arduino are the same in both modes.
+To retrain the tree: `pip install scikit-learn pandas`, then `python python/train_model.py`.
+
 | Folder | What is inside |
 |---|---|
 | `firmware/naweerah` | Arduino sketch: sensors, pump rules and Naweerah's faces on the OLED |
 | `python` | Station service, pump safety rules, simulated year, tests |
 | `web` | Next.js website with the 3D farm |
+| `data/rice` | The public rice dataset and its credit |
 | `docs` | Plan, calibration and test results |
 
 Close the station before uploading a sketch, because only one program can use the USB port.

@@ -22,7 +22,8 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | Button (D10) | Done. Changes pages, and stopped a practice watering |
 | Relay (D7) | Wired. Turns on with **LOW** (user heard clicks only for LOW). `PUMP_FITTED` is now `true` |
 | Pump | Wired and ran for 1 s on the real board (user confirmed). Full 10 s run and button stop with the real pump **not tested yet** |
-| Trained AI model | Not started. Needs real soil readings. Advice is a plain threshold rule until then |
+| AI: two advisors | Done. A switch on the website picks fuzzy logic (garden) or the rice decision tree (rice field), and the 3D scene follows. **Not tested on our own plant yet** |
+| Website starts the real pump | Built and tested with the pretend Arduino. **Not yet seen with the real pump** |
 
 **Next actions, in order:** full pump run, button stop with the real pump, then the website with the real pump.
 
@@ -167,7 +168,7 @@ In each one, the OLED face, the website's expression and sound, and the stored e
 - **Unknown:** real-soil cut-offs.
 - **To agree with the user:** final pump run and cooldown times, and how readings are labelled.
 - **To check:** the licence inside the chosen 3D model before using it, and the licence of every sound.
-- **For the report:** explain the labelling method and that the past year is simulated. Check that the course accepts Next.js instead of Streamlit, and no LEDs or buzzer.
+- **For the report:** credit the rice dataset (Walid and Ashar, CC BY 4.0), say that its pump code 1 is *our reading* of "water it", explain the labelling method and that the past year is simulated. Check that the course accepts Next.js instead of Streamlit, and no LEDs or buzzer.
 - The resistive soil probe corrodes over time. A capacitive V1.2 sensor can replace it, but it needs recalibrating.
 
 ## 12. Prompt to paste into the new session

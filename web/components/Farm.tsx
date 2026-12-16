@@ -1,9 +1,9 @@
 "use client";
-import { Droplet, Settings as Gear, Square, Volume2, VolumeX } from "lucide-react";
+import { Droplet, Flower2, Settings as Gear, Square, Volume2, VolumeX, Wheat } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
-import { connect, greet, requestWater, stopPump, useStation } from "@/lib/station";
+import { connect, greet, requestWater, setMode, stopPump, useStation, type Mode } from "@/lib/station";
 import Panel, { TABS, type Tab } from "./Panel";
 import Words from "./Words";
 
@@ -22,6 +22,9 @@ export default function Farm() {
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [menu, setMenu] = useState(false);
+  const mode = useStation((s) => s.mode);
+  const stage = useStation((s) => s.stage);
+  const { shown, veil } = useChangeOfScene(mode, entered && !settings?.calm);
 
   useEffect(() => { setSettings(loadSettings()); preloadSounds(); return connect(); }, []);
   useEffect(() => {
@@ -43,7 +46,8 @@ export default function Farm() {
   };
 
   return <main className={settings.calm ? "farm calm" : "farm"}>
-    <div className="world">{settings.flat ? <Flat ready={entered} /> : <Scene panel={tab !== null} calm={settings.calm} ready={entered} onLoaded={onLoaded} onPlant={onPlant} />}</div>
+    <div className="world">{settings.flat ? <Flat ready={entered} rice={shown === "rice"} /> : <Scene mode={shown} stage={stage} panel={tab !== null} calm={settings.calm} ready={entered} onLoaded={onLoaded} onPlant={onPlant} />}</div>
+    <div className={veil ? "veil on" : "veil"} aria-hidden />
 
     {!entered ? <div className="welcome">
       <div className="card">
@@ -56,7 +60,7 @@ export default function Farm() {
       </div>
     </div> : <>
       <header>
-        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A farm north of Androon Lahore</p><Link /></div>
+        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A {mode === "rice" ? "rice field" : "farm"} north of Androon Lahore</p><Link /></div>
         <div className="tools">
           <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
           <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>
@@ -67,11 +71,39 @@ export default function Farm() {
           </div>}
         </div>
       </header>
+      <ModeSwitch mode={mode} />
       <nav aria-label="Panels">{TABS.map(({ id, Icon, name }) => <button key={id} aria-pressed={tab === id} onClick={() => { playTap(); setTab(tab === id ? null : id); }}><Icon aria-hidden />{name}</button>)}</nav>
       {tab && <Panel tab={tab} onClose={() => setTab(null)} />}
       <Controls shifted={tab !== null} />
     </>}
   </main>;
+}
+
+/** Covers the world for a moment, so one field never flickers into the other. */
+function useChangeOfScene(mode: Mode, gently: boolean) {
+  const [shown, setShown] = useState(mode);
+  const [veil, setVeil] = useState(false);
+  useEffect(() => {
+    if (mode === shown) {
+      const id = setTimeout(() => setVeil(false), 120);      // let the new field draw once first
+      return () => clearTimeout(id);
+    }
+    if (gently) setVeil(true);
+    const id = setTimeout(() => setShown(mode), gently ? 380 : 0);
+    return () => clearTimeout(id);
+  }, [mode, shown, gently]);
+  return { shown, veil };
+}
+
+const MODES = [
+  { id: "garden", Icon: Flower2, name: "Garden", how: "Fuzzy logic" },
+  { id: "rice", Icon: Wheat, name: "Rice field", how: "Decision tree" },
+] as const;
+function ModeSwitch({ mode }: { mode: Mode }) {
+  return <div className={`modes ${mode}`} role="group" aria-label="Who gives the advice">
+    {MODES.map(({ id, Icon, name, how }) => <button key={id} aria-pressed={mode === id} onClick={() => { if (id !== mode) { playTap(); void setMode(id); } }}>
+      <Icon aria-hidden /><span><b>{name}</b>{how}</span></button>)}
+  </div>;
 }
 
 function Link() {
@@ -103,6 +135,6 @@ function Controls({ shifted }: { shifted: boolean }) {
 }
 
 /** For slow computers: a still picture of the farm with her words on top. */
-function Flat({ ready }: { ready: boolean }) {
-  return <div className="flat">{ready && <Words />}</div>;
+function Flat({ ready, rice }: { ready: boolean; rice: boolean }) {
+  return <div className={rice ? "flat rice" : "flat"}>{ready && <Words />}</div>;
 }

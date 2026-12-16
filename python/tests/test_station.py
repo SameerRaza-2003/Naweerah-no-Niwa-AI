@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from advisors import RiceTree, fuzzy
 from db import Database
 from fake_device import FakeDevice
 from receiver import Station, parse_line
@@ -286,3 +287,52 @@ def test_old_impossible_readings_are_not_trusted(tmp_path):
     db.add_reading(1, {"soil": 1000, "temp": 68.2, "hum": 10.0, "light": 400}, True, 1, False, "real")
     db.close()
     assert Database(tmp_path / "old.db").history(0, "real", 10)[0]["valid"] == 0
+
+
+# ----- the two advisors -----
+def reading(soil, temp=22.0, hum=50.0, light=400):
+    return {"soil": soil, "temp": temp, "hum": hum, "light": light}
+
+
+def test_fuzzy_rules():
+    assert fuzzy(reading(850))["water"] and not fuzzy(reading(600))["water"] and not fuzzy(reading(450))["water"]
+    nearly_dry = 670
+    assert not fuzzy(reading(nearly_dry))["water"]
+    assert fuzzy(reading(nearly_dry, temp=38, hum=20))["water"]             # hot, dry air: water early
+    assert not fuzzy(reading(nearly_dry, temp=38, hum=80))["water"]         # hot but humid: wait
+
+
+def test_wetter_soil_never_makes_either_advisor_want_more_water():
+    tree = RiceTree()
+    advisors = [fuzzy] + [lambda v, s=s: tree(v, s) for s in range(1, 7)]
+    for advise in advisors:
+        for temp in (5, 22, 40):
+            answers = [advise(reading(soil, temp))["water"] for soil in range(1023, -1, -5)]    # dry to wet
+            assert answers == sorted(answers, reverse=True)
+
+
+def test_rice_tree_gives_its_reasons_and_uses_the_stage():
+    tree = RiceTree()
+    young, later = tree(reading(600), 1), tree(reading(600), 3)
+    assert young["water"] and not later["water"]
+    assert all(step["text"] and step["answer"] in ("yes", "no") for step in young["why"])
+
+
+def test_mode_changes_the_advice_but_not_the_safety_rules():
+    rig = Rig(soil=600)
+    assert rig.station.status()["mode"] == "garden" and rig.station.advice == 0
+    rig.station.set_auto(True)
+    rig.station.set_mode("rice")
+    assert rig.station.advice == 1
+    assert rig.station.auto is False            # the new advisor must be trusted on purpose
+    rig.device.soil = 440
+    rig.run(3)
+    assert not rig.station.request_water("website").allowed
+
+
+def test_mode_survives_restart():
+    rig = Rig()
+    rig.station.set_mode("rice")
+    rig.station.set_stage(4)
+    again = Station(rig.device, rig.db, demo=True, clock=lambda: rig.now)
+    assert (again.mode, again.stage) == ("rice", 4)

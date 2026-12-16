@@ -55,3 +55,20 @@ Not tested yet: unplugging the screen while running.
 
 Relay without a pump: clicks with LOW, silent with HIGH (user listening). Timed from the Arduino's messages:
 frozen on purpose while "watering", it restarted in about 2.5 s; a normal run stopped after 10.1 s (`limit`).
+
+## 17 December 2026: rice decision tree
+
+3,494 rows of real sensor data (206 impossible ones removed), 561 of them "water it". Tested on ten stretches of
+time that were left out of training. Made by `python/train_model.py`.
+
+| On unseen data | Tree (soil + stage) | Tree (also temperature, humidity) | One soil cut-off |
+|---|---|---|---|
+| Balanced accuracy | 86.8 % | 86.3 % | 77.1 % |
+| Right when it says "water" | 97.9 % | 90.6 % | 49.3 % |
+| Watering moments it notices | 74.0 % | 74.0 % | 67.6 % |
+
+- Temperature and humidity were left out: that data only covers about 29 to 35 C, and with them the tree wanted
+  to water soil that was 78 % moist just because it was 22 C.
+- A few tree shapes were compared on the same test stretches, so the score may be slightly flattering.
+- The dataset does not explain its pump codes. Reading 1 as "water it" is our interpretation of the numbers.
+- The soil percentages of their sensor and ours may not match exactly. Not tested on our own plant yet.

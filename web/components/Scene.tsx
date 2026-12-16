@@ -3,16 +3,19 @@ import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useRef } from "react";
 import * as THREE from "three";
+import type { Mode } from "@/lib/station";
 import Naweerah from "./Naweerah";
 import Plant from "./Plant";
 import World from "./World";
 
-/** Slides the picture sideways so an open panel never covers Naweerah. */
+/** Slides the picture sideways so an open panel never covers Naweerah, and looks wider on a narrow phone. */
 function Framing({ panel }: { panel: boolean }) {
   const shift = useRef(0);
   useFrame(({ camera, size }, dt) => {
     shift.current = THREE.MathUtils.damp(shift.current, panel && size.width > 900 ? 115 : 0, 5, dt);
-    (camera as THREE.PerspectiveCamera).setViewOffset(size.width, size.height, shift.current, 0, size.width, size.height);
+    const c = camera as THREE.PerspectiveCamera, narrow = Math.max(1, 0.95 / (size.width / size.height));
+    c.fov = Math.min(62, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(16)) * narrow)));
+    c.setViewOffset(size.width, size.height, shift.current, 0, size.width, size.height);
   });
   return null;
 }
@@ -22,13 +25,13 @@ function Loaded({ done }: { done: () => void }) {
   return null;
 }
 
-type Props = { panel: boolean; calm: boolean; ready: boolean; onLoaded: () => void; onPlant: () => void };
+type Props = { mode: Mode; stage: number; panel: boolean; calm: boolean; ready: boolean; onLoaded: () => void; onPlant: () => void };
 
-export default function Scene({ panel, calm, ready, onLoaded, onPlant }: Props) {
+export default function Scene({ mode, stage, panel, calm, ready, onLoaded, onPlant }: Props) {
   return <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0.25, 1.4, 5.3], fov: 32, near: 0.1, far: 200 }} gl={{ toneMapping: THREE.NoToneMapping }}>
-    <World calm={calm} />
+    <World calm={calm} mode={mode} stage={stage} />
     <Suspense fallback={null}>
-      <Plant onOpen={onPlant} calm={calm} />
+      <Plant onOpen={onPlant} calm={calm} rice={mode === "rice" ? stage : 0} />
       <Naweerah calm={calm} ready={ready} />
       <Loaded done={onLoaded} />
     </Suspense>

@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from advisors import MODES, STAGES
 from db import DEFAULT_PATH, Database
 from fake_device import FakeDevice
 from receiver import FACES, SerialDevice, Station, find_arduino
@@ -101,6 +102,25 @@ def create_app(device, db_path=DEFAULT_PATH, demo=False):
         if face != "none" and face not in FACES:
             return JSONResponse({"detail": "Unknown face"}, status_code=404)
         return {"shown": station().show(None if face == "none" else face)}
+
+    @app.get("/model")
+    def model():
+        """Where the rice tree came from and how well it did on data it had not seen."""
+        return station().rice.about
+
+    @app.post("/mode/{mode}")
+    def mode(mode: str):
+        if mode not in MODES:
+            return JSONResponse({"detail": "Unknown mode"}, status_code=404)
+        station().set_mode(mode)
+        return {"mode": mode}
+
+    @app.post("/stage/{stage}")
+    def stage(stage: int):
+        if stage not in STAGES:
+            return JSONResponse({"detail": "Unknown growth stage"}, status_code=404)
+        station().set_stage(stage)
+        return {"stage": stage}
 
     @app.post("/auto/{state}")
     def auto(state: bool):

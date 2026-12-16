@@ -4,7 +4,8 @@ import re
 import threading
 import time
 
-from control import DRY_ABOVE, Controller, moisture_percent, soil_label
+from advisors import MODES, RiceTree, fuzzy
+from control import Controller, moisture_percent, soil_label
 
 REC_EVERY_S = 2
 FACES = ("boot", "happy", "dry", "wet", "watering", "cooldown", "hot", "cold", "dark", "error", "offline", "stop", "wink")
@@ -38,11 +39,6 @@ def is_possible(v) -> bool:
     """Limits for a plant in a room. Bad wiring has given us 125 C / 100 % and 68 C / 10 %."""
     return (0 <= v["soil"] <= 1023 and 0 <= v["light"] <= 1023
             and math.isfinite(v["temp"]) and -10 <= v["temp"] <= 60 and 0 <= v["hum"] <= 100)
-
-
-def threshold_advice(values) -> int:
-    """Placeholder advisor until the trained model exists (build step 8)."""
-    return int(values["soil"] > DRY_ABOVE)
 
 
 ARDUINO_MAKERS = {0x2341, 0x2A03, 0x1A86, 0x0403}      # Arduino, and the USB chips on copies
@@ -103,10 +99,16 @@ class SerialDevice:
 class Station:
     """Everything the website needs to know, kept up to date from the device."""
 
-    def __init__(self, device, db, demo=False, advisor=threshold_advice, clock=time.time, publish=None):
-        self.device, self.db, self.advisor, self.clock = device, db, advisor, clock
+    def __init__(self, device, db, demo=False, clock=time.time, publish=None):
+        self.device, self.db, self.clock = device, db, clock
         self.publish = publish or (lambda message: None)
         self.control = Controller(demo, db.last_stop(device.source))
+        self.rice = RiceTree()
+        self.mode = db.setting("mode", "garden")            # who advises: see advisors.py
+        if self.mode not in MODES:
+            self.mode = "garden"
+        self.stage = int(db.setting("stage", "1"))          # growth stage of the rice
+        self.opinions = None            # what both advisors think of the last good reading
         self.auto = False               # automatic watering starts switched off
         self.reading = self.advice = None
         self.reading_ok = False
@@ -149,14 +151,14 @@ class Station:
         if kind == "data":
             self.misses = 0
             self.reading, self.reading_ok, self.fault = value, True, False
-            self.advice = self.advisor(value)
+            self.think()
             self.control.reading(value["soil"], now)
             self.store(now, value, True)
         elif kind == "bad":
             if not self.fault:                  # one diary line per fault, not one every 2 s
                 self.fault = True
                 self.event(now, "sensor_error", "The sensor sent a missing or impossible value")
-            self.reading_ok, self.advice = False, None
+            self.reading_ok, self.advice, self.opinions = False, None, None
             self.control.bad_reading()
             self.store(now, value, False)
         elif kind in ("pump_on", "practice_on"):
@@ -234,6 +236,33 @@ class Station:
                 return False
             return self.device.send(f"SHOW,{'abcdefghijklm'[FACES.index(face)] if face else '-'}")
 
+    def set_mode(self, mode):
+        """garden = fuzzy logic, rice = decision tree. Only the advice changes, never the safety rules."""
+        with self.lock:
+            if mode == self.mode:
+                return
+            self.mode = mode
+            self.db.save_setting("mode", mode)
+            self.event(self.clock(), "mode", mode)
+            if self.auto:                       # the new advisor may want far more water, so ask again
+                self.set_auto(False)
+            self.think()
+            self.publish({"type": "status", "status": self.status()})
+
+    def set_stage(self, stage):
+        with self.lock:
+            self.stage = stage
+            self.db.save_setting("stage", str(stage))
+            self.think()
+            self.publish({"type": "status", "status": self.status()})
+
+    def think(self):
+        """Both advisors look at the reading. Only the chosen one is listened to."""
+        if not self.reading_ok:
+            return
+        self.opinions = {"garden": fuzzy(self.reading), "rice": self.rice(self.reading, self.stage)}
+        self.advice = self.opinions[self.mode]["water"]
+
     def set_auto(self, on):
         with self.lock:
             self.auto = on
@@ -257,7 +286,8 @@ class Station:
                 "reading": self.reading, "reading_ok": self.reading_ok,
                 "soil_label": soil_label(self.reading["soil"]) if self.reading and self.reading_ok else None,
                 "moisture": round(moisture_percent(self.reading["soil"]), 1) if self.reading and self.reading_ok else None,
-                "advice": self.advice, "advisor": "threshold (placeholder)",
+                "advice": self.advice, "mode": self.mode, "stage": self.stage,
+                "opinions": self.opinions,
                 "may_water": decision.allowed, "reason": decision.reason,
                 "pump_on": started is not None,
                 "pump_seconds": round(now - started, 1) if started is not None else 0,
