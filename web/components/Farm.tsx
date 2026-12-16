@@ -57,7 +57,7 @@ export default function Farm() {
         <p className="script" lang="ur" dir="rtl">نویرہ</p>
         <h1>Naweerah</h1>
         <p className="meaning">flower petal</p>
-        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one much-loved flower. Naweerah watches its soil, its air and its light, and brings water when it is thirsty.</p>
+        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light, and brings water when it is thirsty.</p>
         <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
         <small>She speaks Japanese. You can mute her at any time.</small>
       </div>
