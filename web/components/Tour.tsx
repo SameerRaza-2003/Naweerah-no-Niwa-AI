@@ -12,7 +12,7 @@ const STOPS: Stop[] = [
   { title: "Then the water flows", text: "The safety rules agree, so the pump may run. It always stops by itself after a few seconds, then it rests.", tab: null, go: () => { if (getState().status?.source === "sim") void requestWater(); } },
   { title: "What if a sensor breaks?", text: "I broke the sensor. Now the safety rules say no, whatever the AI thinks. Safety always wins.", tab: "why", go: () => void setWorld({ broken: true }) },
   { title: "A second brain", text: "In the rice field a decision tree advises me. It learned from thousands of rows of real rice data. This map is everything it knows.", tab: "why", go: () => { void setWorld({ broken: false }); void setMode("rice"); } },
-  { title: "Now it is your turn", text: "Can you look after a flower better than the AI? And touch things around the farm: the kites, the trees, the birds. There are eight secrets.", tab: "play", go: () => { void setMode("garden"); void setWorld({ soil: soil(70) }); } },
+  { title: "Now it is your turn", text: "Change the weather with the sliders and water the flower yourself. And touch things around the farm: the kites, the trees, the birds. There are eight secrets.", tab: "demo", go: () => { void setMode("garden"); void setWorld({ soil: soil(70) }); } },
 ];
 
 /** Naweerah shows the whole project in about a minute. Only with the pretend plant. */
@@ -39,6 +39,6 @@ export default function Tour({ show, onEnd }: { show: (tab: Tab | null) => void;
     <div aria-live="polite"><b>{stop.title}</b><p>{stop.text}</p></div>
     <footer><span aria-label={`Step ${at + 1} of ${STOPS.length}`}>{STOPS.map((_, i) => <i key={i} className={i === at ? "on" : ""} />)}</span>
       {at < STOPS.length - 1 && <button className="skip" onClick={end}>End tour</button>}
-      <button ref={next} className="primary" onClick={() => go(at + 1)}>{at === STOPS.length - 1 ? "Let's play" : "Next"}</button></footer>
+      <button ref={next} className="primary" onClick={() => go(at + 1)}>{at === STOPS.length - 1 ? "Start" : "Next"}</button></footer>
   </section>;
 }

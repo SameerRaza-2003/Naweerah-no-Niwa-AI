@@ -47,7 +47,6 @@ The yearly statistics are simulated and say so on screen.
 ## Things to try
 
 - **Show me around:** Naweerah explains the whole project in about a minute.
-- **Play:** look after a flower for two weeks (40 seconds) and try to beat the fuzzy logic.
 - **Why?:** see both advisors think, and drag the dot to change the soil.
 - **Live:** save the readings as a table for Excel.
 - **The farm:** tap the kites, trees, birds and buildings. There are eight secrets.

@@ -1,17 +1,15 @@
 "use client";
-import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Download, Flower2, Gamepad2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Download, Flower2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FACES, MOODS, type Face } from "@/lib/moods";
 import { maxRun, get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type Point, type World } from "@/lib/station";
 import { usbPossible } from "@/lib/usb";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 import { FuzzyMind, TreeMind } from "./Minds";
-import Play from "./Play";
 
-export type Tab = "demo" | "play" | "live" | "why" | "log" | "year" | "moods";
+export type Tab = "demo" | "live" | "why" | "log" | "year" | "moods";
 export const TABS: { id: Tab; Icon: LucideIcon; name: string }[] = [
   { id: "demo", Icon: SlidersHorizontal, name: "Demo" },
-  { id: "play", Icon: Gamepad2, name: "Play" },
   { id: "live", Icon: Activity, name: "Live" },
   { id: "why", Icon: Scale, name: "Why?" },
   { id: "log", Icon: BookOpen, name: "Diary" },
@@ -23,7 +21,6 @@ export default function Panel({ tab, onClose }: { tab: Tab; onClose: () => void 
   return <aside className="panel" aria-label={TABS.find((t) => t.id === tab)!.name}>
     <button className="close" onClick={onClose} aria-label="Close panel"><X aria-hidden /></button>
     {tab === "demo" && <Demo />}
-    {tab === "play" && <Play />}
     {tab === "live" && <Live />}
     {tab === "why" && <Why />}
     {tab === "log" && <Diary />}
