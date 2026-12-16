@@ -14,3 +14,10 @@ Problems found while wiring:
   so the Python side must also reject out-of-range values.
 - Unconnected analog pins echoed the previous reading instead of reading 0.
 - Light stuck at 1022 until the 10k resistor to ground was fixed.
+
+## OLED screen test (16 December 2026) - PASS
+
+| Test | Result |
+|---|---|
+| Screen answers on I2C | Found at 0x3C |
+| "Hello" and "Smart Irrigation" shown | Confirmed by the user looking at the screen |
