@@ -43,3 +43,12 @@ After retraining the tree or changing the rules, run `tools/export_web_data.py` 
 
 Close the station before uploading a sketch, because only one program can use the USB port.
 The yearly statistics are simulated and say so on screen.
+
+## Use the Arduino from the website
+
+1. Upload `firmware/naweerah` to the Arduino and plug it in.
+2. Close `start.ps1` and the Arduino IDE's Serial Monitor. Only one program can use the Arduino at a time.
+3. Open https://naweerah-no-niwa.vercel.app in Chrome or Edge on the same computer.
+4. Press **Connect Arduino** and choose the Arduino.
+
+Keep the page open while watering. If it closes, the Arduino stops the pump by itself within 10 seconds.
