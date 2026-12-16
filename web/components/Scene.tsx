@@ -11,7 +11,7 @@ import World from "./World";
 function Framing({ panel }: { panel: boolean }) {
   const shift = useRef(0);
   useFrame(({ camera, size }, dt) => {
-    shift.current = THREE.MathUtils.damp(shift.current, panel && size.width > 900 ? 200 : 0, 5, dt);
+    shift.current = THREE.MathUtils.damp(shift.current, panel && size.width > 900 ? 115 : 0, 5, dt);
     (camera as THREE.PerspectiveCamera).setViewOffset(size.width, size.height, shift.current, 0, size.width, size.height);
   });
   return null;

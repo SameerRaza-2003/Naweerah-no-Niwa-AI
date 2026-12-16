@@ -1,5 +1,5 @@
 "use client";
-// The farm: sky, clouds, hills, trees, barn, windmill, fence, flowers, weather.
+// The farm: sky, clouds, hills, trees, fence, flowers, weather. The buildings are in Lahore.tsx.
 import { Stars } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
@@ -7,13 +7,15 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { nowSeason } from "@/lib/seasons";
 import { currentFace, getState, useStation, type Season } from "@/lib/station";
+import Lahore from "./Lahore";
 
 const LOOK: Record<Season, { grass: string; blade: string; tree: string[]; flowers: string[]; fall: string }> = {
   spring:  { grass: "#8fd873", blade: "#6cc25a", tree: ["#ffc1d9", "#ffa9cb", "#ffd6e6"], flowers: ["#ff8fb8", "#fff3a8", "#ffffff", "#c79bff"], fall: "#ffb7d2" },
   summer:  { grass: "#86d45f", blade: "#5fb947", tree: ["#5fc257", "#7ad168", "#4fb04f"], flowers: ["#ffd84d", "#ff8a5c", "#ffffff", "#ff7fae"], fall: "#ffe9a3" },
   monsoon: { grass: "#62c063", blade: "#3fa350", tree: ["#3fa65a", "#55b76a", "#34944f"], flowers: ["#7fb2ff", "#b59bff", "#ffffff", "#ff9cc6"], fall: "#cfe8ff" },
   autumn:  { grass: "#c3cf66", blade: "#a9b84c", tree: ["#f59a3d", "#e9732f", "#f7bf4b"], flowers: ["#ff9d4d", "#ffd35c", "#e86a5e", "#fff0cf"], fall: "#f08a3c" },
-  winter:  { grass: "#a3db90", blade: "#7cc47a", tree: ["#f4fbff", "#dff0f7", "#cfe6ee"], flowers: ["#ffffff", "#ffc4dc", "#cfe4ff", "#fff3c4"], fall: "#ffffff" },
+  // Lahore has fog in winter, never snow
+  winter:  { grass: "#9fce83", blade: "#78b565", tree: ["#8fb87a", "#a3c48a", "#7fae74"], flowers: ["#ffb02e", "#ff8f2b", "#ffffff", "#ffd84d"], fall: "#ffffff" },
 };
 
 // Cartoon shading with three soft steps in place of the usual hard light/dark edge
@@ -211,44 +213,18 @@ function Tree({ at, size, colors, kind }: { at: [number, number, number]; size: 
   </group>;
 }
 
-function Buildings({ calm }: { calm: boolean }) {
-  const sails = useRef<THREE.Group>(null);
-  useFrame((_, dt) => { if (!calm && sails.current) sails.current.rotation.z -= dt * 0.6; });
-  const roof = useMemo(() => {
-    const s = new THREE.Shape([[-1.5, 0], [-1.05, 0.75], [0, 1.2], [1.05, 0.75], [1.5, 0]].map(([x, y]) => new THREE.Vector2(x, y)));
-    return new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false });
-  }, []);
-  return <>
-    <group position={[-7.4, 0, -14]} rotation-y={0.45}>
-      <mesh position-y={0.9}><boxGeometry args={[2.6, 1.8, 2.8]} /><meshToonMaterial color="#e5655b" /></mesh>
-      <mesh geometry={roof} position={[0, 1.75, -1.5]}><meshToonMaterial color="#8d4a52" /></mesh>
-      <mesh position={[0, 0.65, 1.42]}><boxGeometry args={[1.1, 1.3, 0.06]} /><meshToonMaterial color="#fff6ea" /></mesh>
-      <mesh position={[0, 0.65, 1.46]}><boxGeometry args={[0.92, 1.12, 0.05]} /><meshToonMaterial color="#c94f49" /></mesh>
-      <mesh position={[0, 2.25, 1.52]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.26, 0.26, 0.06, 20]} /><meshToonMaterial color="#fff6ea" /></mesh>
-    </group>
-    <group position={[8, 0, -16]} rotation-y={-0.4}>
-      <mesh position-y={1.7}><cylinderGeometry args={[0.6, 1, 3.4, 10]} /><meshToonMaterial color="#fff4e2" /></mesh>
-      <mesh position-y={3.75}><coneGeometry args={[0.85, 0.9, 10]} /><meshToonMaterial color="#f08aa8" /></mesh>
-      <group ref={sails} position={[0, 3.25, 0.85]}>
-        <mesh rotation-x={Math.PI / 2}><cylinderGeometry args={[0.14, 0.14, 0.3, 12]} /><meshToonMaterial color="#b9804f" /></mesh>
-        {[0, 1, 2, 3].map((i) => <group key={i} rotation-z={(i * Math.PI) / 2}>
-          <mesh position={[0, 1.05, 0.05]}><boxGeometry args={[0.07, 2, 0.05]} /><meshToonMaterial color="#b9804f" /></mesh>
-          <mesh position={[0.24, 1.2, 0.05]}><boxGeometry args={[0.42, 1.5, 0.025]} /><meshToonMaterial color="#ffffff" /></mesh>
-        </group>)}
-      </group>
-    </group>
-    <group position={[0, 0, -6]}>
-      {Array.from({ length: 25 }, (_, i) => <mesh key={i} position={[(i - 12) * 0.8, 0.32, 0]}><boxGeometry args={[0.13, 0.7, 0.07]} /><meshToonMaterial color="#fffaf0" /></mesh>)}
-      {[0.2, 0.45].map((y) => <mesh key={y} position-y={y}><boxGeometry args={[19.6, 0.08, 0.05]} /><meshToonMaterial color="#fff3df" /></mesh>)}
-    </group>
-  </>;
+function Fence() {
+  return <group position={[0, 0, -6]}>
+    {Array.from({ length: 25 }, (_, i) => <mesh key={i} position={[(i - 12) * 0.8, 0.32, 0]}><boxGeometry args={[0.13, 0.7, 0.07]} /><meshToonMaterial color="#fffaf0" /></mesh>)}
+    {[0.2, 0.45].map((y) => <mesh key={y} position-y={y}><boxGeometry args={[19.6, 0.08, 0.05]} /><meshToonMaterial color="#fff3df" /></mesh>)}
+  </group>;
 }
 
-/** Petals, leaves, snow or rain, depending on the season. */
+/** Petals, leaves or rain, depending on the season. */
 function Falling({ season }: { season: Season }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const rain = season === "monsoon";
-  const count = rain ? 260 : season === "winter" ? 170 : 60;
+  const count = rain ? 260 : 60;
   const bits = useMemo(() => {
     const r = random(5);
     return Array.from({ length: count }, () => ({ x: (r() - 0.5) * 13, y: r() * 6, z: -6 + r() * 8, v: 0.75 + r() * 0.6, p: r() * 6 }));
@@ -267,23 +243,25 @@ function Falling({ season }: { season: Season }) {
     mesh.current!.instanceMatrix.needsUpdate = true;
   });
   return <instancedMesh ref={mesh} args={[undefined, undefined, count]} frustumCulled={false}>
-    {rain ? <boxGeometry args={[0.008, 0.28, 0.008]} /> : season === "winter" ? <sphereGeometry args={[0.014, 8, 6]} /> : <circleGeometry args={[0.05, 5]} />}
+    {rain ? <boxGeometry args={[0.008, 0.28, 0.008]} /> : <circleGeometry args={[0.05, 5]} />}
     <meshBasicMaterial color={LOOK[season].fall} side={THREE.DoubleSide} transparent opacity={rain ? 0.55 : 0.95} />
   </instancedMesh>;
 }
 
 export default function World({ calm }: { calm: boolean }) {
   const season = useStation((s) => s.season) ?? nowSeason();
+  const night = useStation(currentFace) === "dark";
   const { tree } = LOOK[season];
   return <>
-    <fog attach="fog" args={["#d6f1ff", 16, 62]} />
+    <fog key={season} attach="fog" args={["#d6f1ff", season === "winter" ? 9 : 16, season === "winter" ? 50 : 62]} />
     <Sky /><Lights /><Clouds calm={calm} />
     <Meadow season={season} calm={calm} />
-    <Buildings calm={calm} />
-    <Tree at={[-4.1, 0, -10.5]} size={1.05} kind={0} colors={tree} />
-    <Tree at={[5.1, 0, -12]} size={1.2} kind={1} colors={tree} />
-    <Tree at={[10.5, 0, -15]} size={1.5} kind={2} colors={tree} />
-    <Tree at={[-11, 0, -14]} size={1.5} kind={3} colors={tree} />
-    {!calm && <Falling key={season} season={season} />}
+    <Fence />
+    <Lahore calm={calm} night={night} />
+    <Tree at={[-8.6, 0, -10.5]} size={1.05} kind={0} colors={tree} />
+    <Tree at={[9.4, 0, -10.5]} size={1.2} kind={1} colors={tree} />
+    <Tree at={[4.9, 0, -19]} size={1.5} kind={2} colors={tree} />
+    <Tree at={[-3.6, 0, -19]} size={1.5} kind={3} colors={tree} />
+    {!calm && season !== "winter" && <Falling key={season} season={season} />}
   </>;
 }

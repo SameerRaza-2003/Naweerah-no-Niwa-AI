@@ -111,8 +111,8 @@ function Year() {
   }, [connected]);
   useEffect(() => () => setState({ season: null }), []);
   return <>
-    <h2>A year in Islamabad</h2>
-    <p className="stamp">Simulated year. The sensors only started in December 2026.</p>
+    <h2>A year on the farm</h2>
+    <p className="stamp">Simulated year, based on Islamabad weather, where the real sensors are. They only started in December 2026.</p>
     {failed && !data && <p className="warn"><TriangleAlert aria-hidden />The plant station is not running, so I have no statistics to show.</p>}
     {data && <><YearFlower days={data.simulated} real={data.real} /><h3>Season by season</h3><SeasonBars days={data.simulated} real={data.real} /><h3>Water jar</h3><WaterJar days={data.simulated} /></>}
   </>;

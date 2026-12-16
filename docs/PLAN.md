@@ -2,7 +2,7 @@
 
 Approved 16 December 2026. This is the agreed plan; change it only when the team decides to, and note the change here. For current status and wiring, see [HANDOFF.md](../HANDOFF.md).
 
-**Naweerah** (flower petal / flower bird) is an original kawaii anime catgirl who helps look after the plant. She appears on the device's OLED screen and in a 3D farm website.
+**Naweerah** (نویرہ, "flower petal") is an original kawaii anime catgirl who helps look after the plant. She appears on the device's OLED screen and in a 3D farm website.
 
 ## 1. Decisions made
 - Claude writes all code and explains it simply. The user does the wiring, one part at a time.
@@ -73,7 +73,7 @@ The screen is one colour, so blush is drawn as small slanted cheek lines. Faces 
 - No `delay()` in the main loop. The button is checked between screen strips. Keep at least 400 bytes of RAM free (Hello used 893 of 2048).
 
 ## 6. Website
-**World:** a bright low-poly farm with clear blue sky, drifting clouds, lawn, fence, flower beds, a small windmill and falling petals. The sky follows the real light reading, and the scenery follows the season.
+**World:** a small farm just north of Androon Lahore: clear blue sky, kites, lawn, marigolds, a brick haveli, and a Mughal skyline and city gate beyond the fence. Winter brings fog, never snow. The setting is a story; the sensors and the simulated climate are from Islamabad, and the Year panel says so. The sky follows the real light reading, and the scenery follows the season.
 
 **Naweerah in 3D**
 - Base: a CC0 sample from the [VRoid Studio CC0 models](https://opengameart.org/content/vroid-studio-cc0-models). **Read the licence inside the chosen file first**, since that collection's notes are reported to be inconsistent. Record the source in `web/public/models/CREDITS.md`.

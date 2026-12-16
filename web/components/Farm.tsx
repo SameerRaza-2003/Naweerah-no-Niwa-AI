@@ -47,15 +47,16 @@ export default function Farm() {
 
     {!entered ? <div className="welcome">
       <div className="card">
+        <p className="script" lang="ur" dir="rtl">نویرہ</p>
         <h1>Naweerah</h1>
-        <p className="meaning">flower petal, flower bird</p>
-        <p>She is named after what she protects. She watches the soil, the air and the light, and brings water when her flower is thirsty.</p>
+        <p className="meaning">flower petal</p>
+        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one much-loved flower. Naweerah watches its soil, its air and its light, and brings water when it is thirsty.</p>
         <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
         <small>She speaks Japanese. You can mute her at any time.</small>
       </div>
     </div> : <>
       <header>
-        <div className="brand"><b>Naweerah</b><p className="meaning">flower petal, flower bird</p><Link /></div>
+        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A farm north of Androon Lahore</p><Link /></div>
         <div className="tools">
           <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
           <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>
