@@ -16,6 +16,7 @@ import { PLANT_AT } from "./Plant";
 const SIZE = 1.3;
 const HOME = new THREE.Vector3(-0.7, 0, 0.1);
 const BY_PLANT = new THREE.Vector3(-0.1, 0, 0.2);
+const CAN_SPOT = new THREE.Vector3(-1.22, 0.085, 0.42);      // the can waits here, in the grass beside her
 const HAIR = "#8a5f49";
 const DROPS = 46;
 const { damp } = THREE.MathUtils;
@@ -29,6 +30,7 @@ const POSES: Record<string, Partial<Pose>> = {
   cheer: { lz: -0.75, le: -0.7, tilt: -0.1 },
   droop: { head: 0.28, tilt: 0.1, spine: 0.1 },
   pour: { rz: -0.35, ry: 1.25, re: 0.1, head: 0.14, spine: 0.06 },
+  carry: { rz: -0.62, ry: 0.5, re: 0.1 },                    // the can stays clear of her skirt
   shiver: { lz: 1.05, ly: -0.85, le: -1.5, rz: -1.05, ry: 0.85, re: 1.5, head: 0.14, spine: 0.08 },
   fan: { lz: 0.75, ly: -0.5, le: -1.9, head: -0.06, tilt: 0.12 },
   sleep: { head: 0.34, tilt: 0.16, spine: 0.06 },
@@ -50,6 +52,8 @@ function makeEar(scale: number) {
   g.computeVertexNormals();
   return g;
 }
+
+const FINGERS = ["Index", "Middle", "Ring", "Little"].flatMap((f) => ["Proximal", "Intermediate"].map((j) => `right${f}${j}`)) as VRMHumanBoneName[];
 
 type Groups = React.RefObject<(THREE.Group | null)[]>;
 
@@ -103,8 +107,8 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
   const ears = useRef<(THREE.Group | null)[]>([]);
   const tail = useRef<(THREE.Group | null)[]>([]);
   const blush = useRef<(THREE.Mesh | null)[]>([]);
-  const anim = useRef({ pose: { ...REST }, expr: {} as Partial<Record<Morph, number>>, ear: 1, blush: 0.6, tilt: 0, pour: 0, pat: -10, seen: 0, blinkAt: 2, yaw: 0.25 });
-  const tmp = useMemo(() => ({ hand: new THREE.Vector3(), tip: new THREE.Vector3(), end: new THREE.Vector3(), o: new THREE.Object3D(), gaze: new THREE.Object3D() }), []);
+  const anim = useRef({ pose: { ...REST }, expr: {} as Partial<Record<Morph, number>>, ear: 1, blush: 0.6, tilt: 0, pour: 0, held: 0, pat: -10, seen: 0, blinkAt: 2, yaw: 0.25 });
+  const tmp = useMemo(() => ({ hand: new THREE.Vector3(), palm: new THREE.Vector3(), tip: new THREE.Vector3(), end: new THREE.Vector3(), o: new THREE.Object3D(), gaze: new THREE.Object3D() }), []);
   const [hover, setHover] = useState(false);
   useCursor(hover);
 
@@ -130,7 +134,7 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
       faces.push({ weights: m.morphTargetInfluences, at });
     });
     const raw = (n: VRMHumanBoneName) => vrm.humanoid.getRawBoneNode(n)!;
-    return { head: raw("head"), hips: raw("hips"), hand: raw("rightHand"), faces };
+    return { head: raw("head"), hips: raw("hips"), hand: raw("rightHand"), palm: raw("rightMiddleProximal"), faces };
   }, [vrm, gltf]);
 
   useFrame(({ clock, pointer, camera }, rawDt) => {
@@ -143,7 +147,10 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
     const group = root.current!;
     const target = on ? BY_PLANT : HOME;
     const gap = target.x - group.position.x;
-    const walking = Math.abs(gap) > 0.02;
+    const away = Math.abs(gap) > 0.02;
+    const holding = on || away;                              // she puts the can down once she is home again
+    q.held = THREE.MathUtils.clamp(q.held + (holding ? dt : -dt) / 0.4, 0, 1);
+    const walking = away && q.held > 0.95;                   // first pick it up, then walk
     if (walking) group.position.x += Math.sign(gap) * Math.min(Math.abs(gap), dt * 0.85);
     group.position.z = damp(group.position.z, target.z, 4, dt);
     q.yaw = damp(q.yaw, walking ? Math.sign(gap) * 1.25 : on ? 1.12 : 0.25, 7, dt);
@@ -152,8 +159,8 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
     group.position.y = hop;
 
     // body
-    const pouring = on && !walking;
-    const aim: Pose = { ...REST, ...POSES[pouring ? "pour" : on ? "idle" : mood.pose] };
+    const pouring = on && !away;
+    const aim: Pose = { ...REST, ...POSES[pouring ? "pour" : holding ? "carry" : mood.pose] };
     for (const k of Object.keys(aim) as (keyof Pose)[]) q.pose[k] = damp(q.pose[k], aim[k], 6, dt);
     const p = q.pose;
     const bone = (n: VRMHumanBoneName) => vrm.humanoid.getNormalizedBoneNode(n)!;
@@ -169,6 +176,7 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
     bone("leftLowerArm").rotation.set(0, p.le * lf + flap, p.le * (1 - lf) + wave);
     bone("rightUpperArm").rotation.set(0, p.ry, p.rz - breathe * 0.015);
     bone("rightLowerArm").rotation.set(0, p.re * rf, p.re * (1 - rf));
+    for (const f of FINGERS) vrm.humanoid.getNormalizedBoneNode(f)?.rotation.set(0, 0, -0.95 * q.held);     // round the handle
     bone("leftUpperLeg").rotation.x = step * 0.5;
     bone("rightUpperLeg").rotation.x = -step * 0.5;
     bone("leftLowerLeg").rotation.x = Math.max(0, -step) * -0.7;
@@ -203,14 +211,16 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
     q.blush = damp(q.blush, patted ? 1 : mood.blush, 5, dt);
     blush.current.forEach((m) => { if (m) (m.material as THREE.MeshBasicMaterial).opacity = q.blush * 0.62; });
 
-    // the can hangs from her hand and tips when she pours
+    // the can stands in the grass, hangs from her hand, and tips when she pours
     group.updateMatrixWorld(true);
     bones.hand.getWorldPosition(tmp.hand);
     q.tilt = damp(q.tilt, pouring ? 0.62 : 0, 5, dt);
     const c = can.current!;
-    c.position.copy(tmp.hand);
-    c.position.y -= 0.15 * SIZE;
-    c.rotation.set(q.tilt, q.yaw, 0, "YXZ");
+    const lift = THREE.MathUtils.smoothstep(q.held, 0, 1);
+    tmp.hand.lerp(bones.palm.getWorldPosition(tmp.palm), 0.8);        // the grip is in the palm, not at the wrist
+    tmp.hand.y -= 0.15 * SIZE;
+    c.position.lerpVectors(CAN_SPOT, tmp.hand, lift);
+    c.rotation.set(q.tilt, THREE.MathUtils.lerp(0.7, q.yaw, lift), 0, "YXZ");
     c.updateMatrixWorld();
     q.pour = damp(q.pour, pouring && q.tilt > 0.45 ? 1 : 0, 9, dt);
     tmp.tip.set(0, 0.105, 0.255).applyMatrix4(c.matrixWorld);
