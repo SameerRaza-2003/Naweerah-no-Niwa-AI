@@ -1,6 +1,10 @@
 """SQLite storage: sensor readings and pump events."""
+import datetime as dt
 import sqlite3
 from pathlib import Path
+
+from control import moisture_percent
+from simulate_year import ML_PER_WATERING, season_of
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "readings.db"
 
@@ -62,6 +66,23 @@ class Database:
             "SELECT ts, kind, detail, source FROM events WHERE source = ?"
             " ORDER BY ts DESC, id DESC LIMIT ?", (source, limit))
         return [dict(r) for r in rows]
+
+    def real_days(self):
+        """Daily averages of real readings, in the laptop's local time."""
+        waterings = dict(self.con.execute(
+            "SELECT date(ts, 'unixepoch', 'localtime'), COUNT(*) FROM events"
+            " WHERE source = 'real' AND kind = 'pump_on' GROUP BY 1").fetchall())
+        rows = self.con.execute(
+            "SELECT date(ts, 'unixepoch', 'localtime') AS day, AVG(soil) AS soil, AVG(temp) AS temp,"
+            " AVG(hum) AS hum, AVG(light) AS light FROM readings"
+            " WHERE source = 'real' AND valid = 1 GROUP BY day ORDER BY day")
+        return [{
+            "day": r["day"], "season": season_of(dt.date.fromisoformat(r["day"]).month),
+            "moisture": round(moisture_percent(r["soil"]), 1), "temp": round(r["temp"], 1),
+            "hum": round(r["hum"], 1), "light": round(r["light"]),
+            "waterings": waterings.get(r["day"], 0),
+            "water_ml": waterings.get(r["day"], 0) * ML_PER_WATERING,
+        } for r in rows]
 
     def last_stop(self, source):
         """So restarting the program cannot be used to skip the cooldown."""

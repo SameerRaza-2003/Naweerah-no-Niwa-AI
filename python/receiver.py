@@ -4,7 +4,7 @@ import re
 import threading
 import time
 
-from control import DRY_ABOVE, Controller, soil_label
+from control import DRY_ABOVE, Controller, moisture_percent, soil_label
 
 REC_EVERY_S = 2
 NUMBER = re.compile(r"-?\d+(\.\d+)?$")
@@ -32,9 +32,9 @@ def parse_line(line: str):
 
 
 def is_possible(v) -> bool:
-    """The DHT22 measures -40 to 80 C. Loose wiring once gave a 'valid' 125 C / 100 %."""
+    """Limits for a plant in a room. Bad wiring has given us 125 C / 100 % and 68 C / 10 %."""
     return (0 <= v["soil"] <= 1023 and 0 <= v["light"] <= 1023
-            and math.isfinite(v["temp"]) and -40 <= v["temp"] <= 80 and 0 <= v["hum"] <= 100)
+            and math.isfinite(v["temp"]) and -10 <= v["temp"] <= 60 and 0 <= v["hum"] <= 100)
 
 
 def threshold_advice(values) -> int:
@@ -220,6 +220,7 @@ class Station:
                 "ts": now, "online": self.control.online(now), "source": self.device.source,
                 "reading": self.reading, "reading_ok": self.reading_ok,
                 "soil_label": soil_label(self.reading["soil"]) if self.reading and self.reading_ok else None,
+                "moisture": round(moisture_percent(self.reading["soil"]), 1) if self.reading and self.reading_ok else None,
                 "advice": self.advice, "advisor": "threshold (placeholder)",
                 "may_water": decision.allowed, "reason": decision.reason,
                 "pump_on": started is not None,

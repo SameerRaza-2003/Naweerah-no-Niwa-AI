@@ -5,6 +5,7 @@
 """
 import argparse
 import asyncio
+import datetime as dt
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -17,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from db import DEFAULT_PATH, Database
 from fake_device import FakeDevice
 from receiver import SerialDevice, Station
+from simulate_year import simulate
 
 # Only our own website may control the pump, not any page open in the browser
 WEBSITE = ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -74,6 +76,14 @@ def create_app(device, db_path=DEFAULT_PATH, demo=False):
         s = station()
         with s.lock:
             return s.db.events(s.device.source, limit)
+
+    @app.get("/seasons")
+    def seasons():
+        """A simulated year, with any real days kept separate so they are never mixed."""
+        s = station()
+        with s.lock:
+            real = s.db.real_days()
+        return {"simulated": simulate(dt.date.today()), "real": real}
 
     @app.post("/pump/request")
     def pump_request():

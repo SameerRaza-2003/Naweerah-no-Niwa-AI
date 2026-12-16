@@ -1,0 +1,23 @@
+# Naweerah's farm
+
+A smart irrigation system with a catgirl helper. An Arduino reads the soil, air and light, Python stores the
+readings and guards the pump, and a 3D website shows how the plant feels.
+
+```powershell
+python -m venv .venv                                   # first time only
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\start.ps1                                            # pretend Arduino
+.\start.ps1 -Real                                      # real Arduino on COM3
+```
+
+Then open http://localhost:3000. If Windows blocks the script, use `powershell -ExecutionPolicy Bypass -File start.ps1`.
+
+| Folder | What is inside |
+|---|---|
+| `firmware/naweerah` | Arduino sketch: sensors and Naweerah's faces on the OLED |
+| `python` | Station service, pump safety rules, simulated year, tests |
+| `web` | Next.js website with the 3D farm |
+| `docs` | Plan, calibration and test results |
+
+Close the station before uploading a sketch, because only one program can use the USB port.
+The yearly statistics are simulated and say so on screen.

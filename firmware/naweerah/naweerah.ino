@@ -117,7 +117,8 @@ void readSensors(unsigned long now) {
     if (badReads < 255) badReads++;
     return;
   }
-  if (t < -40 || t > 80 || h < 0 || h > 100) {
+  // Limits for a plant in a room. Bad wiring has given 125 C and 68 C.
+  if (t < -10 || t > 60 || h < 0 || h > 100) {
     Serial.println(F("ERR,range"));
     if (badReads < 255) badReads++;
     return;

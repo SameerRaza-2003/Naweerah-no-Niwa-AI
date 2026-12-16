@@ -36,6 +36,7 @@ class Rig:
 @pytest.mark.parametrize("line,kind", [
     ("DATA,950,24.3,45.1,310", "data"),
     ("DATA,950,125.0,100.0,310", "bad"),        # the real wiring fault we saw
+    ("DATA,1006,68.2,10.1,403", "bad"),         # and a second one
     ("DATA,2000,24.3,45.1,310", "bad"),
     ("ERR,dht", "bad"),
     ("DATA,950,24.3", "junk"),
@@ -176,6 +177,17 @@ def test_face_is_published_once_per_change():
     rig = Rig()
     rig.run(25)                                 # includes the 10 s repeats
     assert [m["face"] for m in rig.messages if m["type"] == "face"].count("dry") == 1
+
+
+def test_simulated_year_is_repeatable_and_seasonal():
+    import datetime as dt
+    from simulate_year import simulate
+    a, b = simulate(dt.date(2026, 12, 16)), simulate(dt.date(2026, 12, 16))
+    assert a == b and len(a) == 365 and a[-1]["day"] == "2026-12-15"
+    avg = lambda season, key: sum(r[key] for r in a if r["season"] == season) / sum(r["season"] == season for r in a)
+    assert avg("summer", "temp") > avg("winter", "temp") + 12
+    assert avg("summer", "waterings") > avg("winter", "waterings")
+    assert avg("monsoon", "hum") > avg("summer", "hum")
 
 
 def test_api_status_stop_and_foreign_website(tmp_path):

@@ -17,6 +17,14 @@ DRY_ABOVE = 700
 WET_BELOW = 500
 
 
+AIR, WATER = 1009, 430
+
+
+def moisture_percent(soil: float) -> float:
+    """0 % = probe in dry air, 100 % = probe in water. Not a true soil percentage yet."""
+    return max(0.0, min(100.0, (AIR - soil) / (AIR - WATER) * 100))
+
+
 def soil_label(soil: int) -> str:
     if soil > DRY_ABOVE:
         return "DRY"
@@ -96,7 +104,7 @@ class Controller:
         """Backup check while the pump runs. Returns why it must stop, or None."""
         if self.pump_on_since is None:
             return None
-        if now - self.pump_on_since >= MAX_RUN_S:
+        if now - self.pump_on_since >= MAX_RUN_S + 1:     # the Arduino should have stopped by now
             return "Maximum run time reached"
         if self.last_soil is None:
             return "Bad sensor reading"

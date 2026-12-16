@@ -3,6 +3,7 @@
 It follows the same serial messages and enforces the same limits as the real one.
 Everything it produces is stored with source = 'sim'.
 """
+import math
 import time
 
 from control import COOLDOWN_S, DEMO_COOLDOWN_S, DRY_ABOVE, LINK_TIMEOUT_S, MAX_RUN_S, WET_BELOW
@@ -19,6 +20,7 @@ class FakeDevice:
         self.unplugged = False          # True = silent and deaf
         self.pump_since = None
         self.last_stop = None
+        self.pouting_until = 0          # shows the STOP face for a moment
         self.last_heard = clock()
         self.last_data = self.last_step = clock()
         self.face, self.face_sent = None, 0
@@ -29,6 +31,7 @@ class FakeDevice:
             return False
         now = self.last_heard = self.clock()
         if line == "CMD,STOP":
+            self.pouting_until = now + 4
             self._stop("button" if self.pump_since is None else "done", now)
         elif line == "CMD,PUMP":
             resting = self.last_stop is not None and now - self.last_stop < self.cooldown
@@ -54,6 +57,8 @@ class FakeDevice:
             self.soil = min(1009, self.soil + 0.5 * passed)     # dries quickly, for demos
         if now - self.last_data >= 2:
             self.last_data = now
+            self.temp, self.hum = 24 + 1.5 * math.sin(now / 90), 52 + 4 * math.sin(now / 130)
+            self.light = int(430 + 60 * math.sin(now / 70))
             self.out.append("ERR,dht" if self.broken else
                             f"DATA,{int(self.soil)},{self.temp:.1f},{self.hum:.1f},{self.light}")
         face = self._face(now)
@@ -75,6 +80,8 @@ class FakeDevice:
     def _face(self, now):
         if self.broken:
             return "error"
+        if now < self.pouting_until:
+            return "stop"
         if self.pump_since is not None:
             return "watering"
         if now - self.last_heard >= LINK_TIMEOUT_S:
