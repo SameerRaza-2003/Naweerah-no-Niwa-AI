@@ -17,14 +17,14 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | Python station (`python/`) | Works with the pretend and the real Arduino. Tests pass |
 | Simulated year, season statistics | Done |
 | Website (`web/`) | Done. Real Japanese voice lines, same words as the OLED. Trying a mood changes the OLED too. Uses the real Arduino by itself when plugged in |
-| Pump rules in the firmware | Done and timed on the real board as a practice run (10 s limit, rest, STOP, lost link). `PUMP_FITTED` is `false`, so D7 is never touched |
+| Pump rules in the firmware | Done and timed on the real board as a practice run (10 s limit, rest, STOP, lost link) |
 | LEDs and buzzer | Skipped on purpose |
 | Button (D10) | Done. Changes pages, and stopped a practice watering |
-| Relay (D7) | Wired, user reports it clicks. **Not known yet: on with LOW or HIGH** (`firmware/stage5_relay_test`) |
-| Pump | **Not wired**. Set `PUMP_FITTED` to `true` only after the relay level (`RELAY_ON`) is checked |
+| Relay (D7) | Wired. Turns on with **LOW** (user heard clicks only for LOW). `PUMP_FITTED` is now `true` |
+| Pump | **Not wired yet** |
 | Trained AI model | Not started. Needs real soil readings. Advice is a plain threshold rule until then |
 
-**Next actions, in order:** test the button, find the relay level, DHT22 misses, pump.
+**Next actions, in order:** wire the pump, DHT22 misses.
 
 Run everything with `.\start.ps1` (add `-Pretend`, `-Demo` or `-Build`), then open http://localhost:3000. The user has IDM: never let a browser request audio or zip files, or it floods them with pop-ups.
 
@@ -164,7 +164,7 @@ In each one, the OLED face, the website's expression and sound, and the stored e
 ## 11. Still open
 
 - **To buy or confirm:** 3 AA alkaline cells, tube fit on the nozzle (needs about 6 to 7 mm inside), water container and tray, pot, soil and plant.
-- **Unknown:** relay on/off level, real-soil cut-offs.
+- **Unknown:** real-soil cut-offs.
 - **To agree with the user:** final pump run and cooldown times, and how readings are labelled.
 - **To check:** the licence inside the chosen 3D model before using it, and the licence of every sound.
 - **For the report:** explain the labelling method and that the past year is simulated. Check that the course accepts Next.js instead of Streamlit, and no LEDs or buzzer.

@@ -16,8 +16,8 @@ const int RELAY_PIN = 7;
 
 // Change to true only when the relay is wired and tested (plan step 4).
 // Until then every watering is a practice run and D7 is never touched.
-const bool PUMP_FITTED = false;
-const uint8_t RELAY_ON = LOW;               // to be checked against the real relay
+const bool PUMP_FITTED = true;
+const uint8_t RELAY_ON = LOW;               // checked on the real relay, 17 December 2026
 const uint8_t RELAY_OFF = HIGH;
 
 // When faces change. The second number is where she calms down again, so a

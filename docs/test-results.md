@@ -52,3 +52,6 @@ nothing repeated in 12 quiet seconds. Sound quality still has to be judged by ea
 Button (D10): 8 presses, pages changed in order. A press during a practice watering stopped it (`button`).
 
 Not tested yet: unplugging the screen while running.
+
+Relay without a pump: clicks with LOW, silent with HIGH (user listening). Timed from the Arduino's messages:
+frozen on purpose while "watering", it restarted in about 2.5 s; a normal run stopped after 10.1 s (`limit`).
