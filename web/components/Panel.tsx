@@ -3,6 +3,7 @@ import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flow
 import { useEffect, useRef, useState } from "react";
 import { FACES, MOODS } from "@/lib/moods";
 import { maxRun, get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
+import { usbPossible } from "@/lib/usb";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 
 export type Tab = "demo" | "live" | "why" | "log" | "year" | "moods";
@@ -45,7 +46,7 @@ function Demo() {
   if (!s || !r || s.source !== "sim") return <><h2>Play with a pretend plant</h2><p className="hint">Waking it up.</p></>;
   return <>
     <h2>Play with a pretend plant</h2>
-    <p className="stamp">{ONLINE_DEMO ? "This online version has no Arduino, so nothing here is real." : "Nothing here is real, and the real pump never moves. Demo mode ends by itself when you plug the Arduino in."}</p>
+    <p className="stamp">{ONLINE_DEMO ? usbPossible() ? "Nothing here is real. Have the Arduino? Plug it into this computer and press Connect Arduino." : "Nothing here is real. To use the real Arduino, open this page in Chrome or Edge on a computer." : "Nothing here is real, and the real pump never moves. Demo mode ends by itself when you plug the Arduino in."}</p>
     <div className="scenes">{SCENES.map(({ name, world }) => <button key={name} onClick={() => void setWorld({ ...world, broken: false })}>{name}</button>)}</div>
     <Slider label="Soil moisture" unit="%" min={0} max={100} value={(1009 - r.soil) / 5.79} send={(v) => setWorld({ soil: toSoil(v) })} />
     <Slider label="Temperature" unit=" °C" min={0} max={50} value={r.temp} send={(v) => setWorld({ temp: v })} />

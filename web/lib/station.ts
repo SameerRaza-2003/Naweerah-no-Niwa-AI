@@ -2,15 +2,17 @@
 import { useSyncExternalStore } from "react";
 import { isFace, type Face } from "./moods";
 import { PretendStation } from "./pretend";
+import { choosePort, UsbStation } from "./usb";
 import { playFace, playRefusal, playThanks, setNight, setPouring } from "./sounds";
 
 const API = "http://127.0.0.1:8000";
-/** Opened from the internet there is no plant station, so the browser plays a pretend one. */
+/** Opened from the internet there is no plant station. The browser is one itself: a pretend plant, or an Arduino on this computer's USB. */
 export const ONLINE_DEMO = typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname);
-let pretend: PretendStation | null = null;
+let local: PretendStation | UsbStation | null = null;
+let endLocal: () => void | Promise<void> = () => {};
 
 async function ask<T>(path: string, method: "GET" | "POST"): Promise<T> {
-  if (pretend) return pretend.answer(path) as T;
+  if (local) return local.answer(path) as T;
   const r = await fetch(API + path, { method });
   if (!r.ok) throw new Error(String(r.status));
   return r.json();
@@ -82,6 +84,7 @@ export const live = (s: State) => s.connected && Boolean(s.status?.online);
 /** Demo mode on or off. True when it worked. */
 export async function setPlay(on: boolean): Promise<boolean> {
   setPreview(null);
+  if (ONLINE_DEMO) { if (on) follow((tell) => new PretendStation(tell)); return on; }
   try {
     const r = await post(`/play/${on}`);
     if (!r.ok) say(`${r.reason}.`);
@@ -166,13 +169,40 @@ function take(message: Partial<Message>, first: boolean) {
   else if (message.event) setState({ events: [message.event, ...state.events].slice(0, 60) });
 }
 
+type Tell = ConstructorParameters<typeof PretendStation>[0];
+function follow(make: (tell: Tell) => PretendStation | UsbStation) {
+  void endLocal();
+  let first = true;
+  const mine = make((m) => {
+    if (local !== mine) return;                    // the last words of a station that was just closed
+    take(m, first);
+    if (m.type === "status") first = false;
+  });
+  local = mine;
+  setState({ connected: true, status: null, points: [], events: [], preview: null });
+  endLocal = mine.start();
+  void loadPast();
+}
+
+/** Asks which Arduino, then follows it instead of the pretend plant. Must come from a click. */
+export async function connectArduino() {
+  const busy = "Another program is using the Arduino. Close it, then try again";
+  try {
+    const port = await choosePort();
+    if (!port) return;
+    say("Waking up the Arduino. This takes a few seconds.");
+    let tell: Tell = () => {};
+    const usb = new UsbStation((m) => tell(m));
+    await usb.open(port);
+    follow((t) => { tell = t; return usb; });
+    window.setTimeout(() => { if (local === usb && !state.status?.online) say("The Arduino is plugged in but says nothing. Is Naweerah's program on it?"); }, 12_000);
+  } catch { say(`${busy}.`); }
+}
+
 export function connect(): () => void {
   if (ONLINE_DEMO) {
-    let first = true;
-    pretend = new PretendStation((m) => { take(m, first); if (m.type === "status") first = false; });
-    setState({ connected: true });
-    const stop = pretend.start();
-    return () => { stop(); pretend = null; setPouring(false); };
+    follow((tell) => new PretendStation(tell));
+    return () => { void endLocal(); endLocal = () => {}; local = null; setPouring(false); };
   }
   let socket: WebSocket | null = null;
   let retry = 0;

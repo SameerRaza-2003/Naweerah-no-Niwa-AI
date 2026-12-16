@@ -1,9 +1,10 @@
 "use client";
-import { Droplet, Flower2, Settings as Gear, Sprout, Square, Volume2, VolumeX, Wheat } from "lucide-react";
+import { Droplet, Flower2, Settings as Gear, Sprout, Square, Unplug, Usb, Volume2, VolumeX, Wheat } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { playTap, preloadSounds, setVolume, startSound } from "@/lib/sounds";
-import { connect, greet, maxRun, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
+import { connect, connectArduino, greet, maxRun, ONLINE_DEMO, requestWater, setMode, setPlay, stopPump, useStation, type Mode } from "@/lib/station";
+import { usbPossible } from "@/lib/usb";
 import Panel, { TABS, type Tab } from "./Panel";
 import Words, { PlantWords } from "./Words";
 
@@ -65,7 +66,7 @@ export default function Farm() {
       </div>
     </div> : <>
       <header>
-        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A {mode === "rice" ? "rice field" : "farm"} north of Androon Lahore</p><Link /><DemoSwitch onStart={() => setTab("demo")} /></div>
+        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place">A {mode === "rice" ? "rice field" : "farm"} north of Androon Lahore</p><Link /><DemoSwitch onStart={() => setTab("demo")} />{ONLINE_DEMO && usbPossible() && <ArduinoButton />}</div>
         <div className="tools">
           <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
           <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>
@@ -91,6 +92,13 @@ function DemoSwitch({ onStart }: { onStart: () => void }) {
   if (!offer) return null;
   return <label className="demo-switch"><span>Demo mode</span>
     <input type="checkbox" role="switch" checked={on} onChange={async (e) => { const want = e.target.checked; playTap(); if (await setPlay(want) && want) onStart(); }} /></label>;
+}
+
+/** Online version only: an Arduino plugged into this computer, used straight from the browser. */
+function ArduinoButton() {
+  const real = useStation((s) => s.status?.source === "real");
+  return <button className="usb" onClick={() => { playTap(); void (real ? setPlay(true) : connectArduino()); }}>
+    {real ? <><Unplug aria-hidden />Back to the demo plant</> : <><Usb aria-hidden />Connect Arduino</>}</button>;
 }
 
 /** Covers the world for a moment, so one field never flickers into the other. */

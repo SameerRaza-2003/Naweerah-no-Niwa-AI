@@ -5,10 +5,11 @@ import year from "./data/year.json";
 import { FACES, type Face } from "./moods";
 import type { LogEvent, Mode, Opinion, Point, Reading, Status } from "./station";
 
-const MAX_RUN = 5, REST = 30, DRY_ABOVE = 700, WET_BELOW = 500, AIR = 1009, WATER = 430;
+export const REST = 30, DRY_ABOVE = 700, WET_BELOW = 500;
+const MAX_RUN = 5, AIR = 1009, WATER = 430;
 const limit = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x));
-const moisture = (soil: number) => limit(((AIR - soil) / (AIR - WATER)) * 100, 0, 100);
-const round = (x: number, digits = 0) => Number(x.toFixed(digits));
+export const moisture = (soil: number) => limit(((AIR - soil) / (AIR - WATER)) * 100, 0, 100);
+export const round = (x: number, digits = 0) => Number(x.toFixed(digits));
 
 // ----- the two advisors -----
 const rising = (x: number, low: number, high: number) => limit((x - low) / (high - low), 0, 1);
@@ -49,7 +50,7 @@ export function riceTree(v: Reading, stage: number): Opinion {
 }
 
 // ----- the pretend plant and its safety rules -----
-type Message = { type: "status"; status: Status } | { type: "face"; face: string } | { type: "event"; event: LogEvent };
+export type Message = { type: "status"; status: Status } | { type: "face"; face: string } | { type: "event"; event: LogEvent };
 
 export class PretendStation {
   private soil = 640;
@@ -211,7 +212,7 @@ export class PretendStation {
       soil_label: r && (r.soil > DRY_ABOVE ? "DRY" : r.soil < WET_BELOW ? "WET" : "OK"), moisture: r && round(moisture(r.soil), 1),
       advice: opinions && opinions[this.mode].water, mode: this.mode, stage: this.stage, opinions,
       may_water: !no, reason: no ?? "All safety rules passed",
-      pump_on: this.pumpSince !== null, pump_seconds: this.pumpSince === null ? 0 : now - this.pumpSince, cooldown_left: Math.round(this.restLeft()),
+      pump_on: this.pumpSince !== null, pump_seconds: this.pumpSince === null ? 0 : now - this.pumpSince, cooldown_left: Math.ceil(this.restLeft()),
       auto: this.auto, demo: true, face: this.face, can_switch_demo: false, broken: this.broken, practice: false,
     } });
   }
