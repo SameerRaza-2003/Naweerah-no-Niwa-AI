@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 # Starting values from docs/PLAN.md, to be agreed by the team
 MAX_RUN_S = 10
+DEMO_RUN_S = 5                # only the pretend Arduino, so a demo is quick
 COOLDOWN_S = 600
 DEMO_COOLDOWN_S = 30
 LINK_TIMEOUT_S = 10

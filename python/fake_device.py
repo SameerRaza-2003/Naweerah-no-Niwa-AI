@@ -6,7 +6,7 @@ Everything it produces is stored with source = 'sim'.
 import math
 import time
 
-from control import COOLDOWN_S, DEMO_COOLDOWN_S, DRY_ABOVE, LINK_TIMEOUT_S, MAX_RUN_S, WET_BELOW
+from control import COOLDOWN_S, DEMO_COOLDOWN_S, DEMO_RUN_S, DRY_ABOVE, LINK_TIMEOUT_S, MAX_RUN_S, WET_BELOW
 
 
 SHOW_LIMIT_S = 30
@@ -19,6 +19,7 @@ class FakeDevice:
     def __init__(self, clock=time.time, demo=True, soil=640.0, nap=0.05):
         self.clock, self.nap = clock, nap
         self.cooldown = DEMO_COOLDOWN_S if demo else COOLDOWN_S
+        self.longest = DEMO_RUN_S if demo else MAX_RUN_S
         self.soil, self.temp, self.hum, self.light = soil, 24.0, 52.0, 420
         self.held = {}                  # weather chosen on the website, instead of the slow changes below
         self.broken = False             # True = DHT22 fault
@@ -69,7 +70,7 @@ class FakeDevice:
         passed, self.last_step = now - self.last_step, now
         if self.pump_since is not None:
             self.soil = max(430, self.soil - 25 * passed)
-            if now - self.pump_since >= MAX_RUN_S:
+            if now - self.pump_since >= self.longest:
                 self._stop("limit", now)
             elif self.broken:
                 self._stop("error", now)

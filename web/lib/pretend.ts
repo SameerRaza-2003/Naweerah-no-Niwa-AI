@@ -5,7 +5,7 @@ import year from "./data/year.json";
 import { FACES, type Face } from "./moods";
 import type { LogEvent, Mode, Opinion, Point, Reading, Status } from "./station";
 
-const MAX_RUN = 10, REST = 30, DRY_ABOVE = 700, WET_BELOW = 500, AIR = 1009, WATER = 430;
+const MAX_RUN = 5, REST = 30, DRY_ABOVE = 700, WET_BELOW = 500, AIR = 1009, WATER = 430;
 const limit = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x));
 const moisture = (soil: number) => limit(((AIR - soil) / (AIR - WATER)) * 100, 0, 100);
 const round = (x: number, digits = 0) => Number(x.toFixed(digits));

@@ -75,6 +75,8 @@ export function useStation<T>(pick: (s: State) => T): T {
 
 export const pumping = (s: State) => !s.preview && s.connected && Boolean(s.status?.online && s.status.pump_on);
 export const currentFace = (s: State): Face => s.preview ?? s.face;
+/** Demo waterings are short. The real Arduino stops its pump after 10 s. Same as python/control.py. */
+export const maxRun = (s: Status | null) => (s?.source === "sim" ? 5 : 10);
 export const live = (s: State) => s.connected && Boolean(s.status?.online);
 
 /** Demo mode on or off. True when it worked. */

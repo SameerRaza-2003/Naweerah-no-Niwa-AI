@@ -161,7 +161,7 @@ def test_impossible_value_stops_the_pump_at_once():
 def test_device_stops_itself_when_python_goes_silent():
     rig = Rig()
     rig.device.last_heard = rig.now
-    rig.device.pump_since = rig.now + 5         # so the time limit is not what stops it
+    rig.device.pump_since = rig.now + 10        # so the time limit is not what stops it
     for _ in range(110):
         rig.now += 0.1
         lines = rig.device.read_lines()
@@ -413,3 +413,17 @@ def test_demo_weather_changes_her_face():
         rig.station.set_world(**change)
         rig.run(5)
         assert rig.station.face == face
+
+
+@pytest.mark.parametrize("demo, seconds", [(True, 5), (False, 10)])
+def test_only_demo_waterings_are_short(demo, seconds):
+    now = [1000.0]
+    device = FakeDevice(clock=lambda: now[0], demo=demo, nap=0)
+    device.send("CMD,PUMP")
+    start = now[0]
+    while device.pump_since is not None or now[0] == start:
+        now[0] += 0.1
+        device.last_heard = now[0]
+        device.read_lines()
+        assert now[0] - start < 12
+    assert now[0] - start == pytest.approx(seconds, abs=0.15)

@@ -2,7 +2,7 @@
 import { Activity, BookOpen, Bot, Check, CircleAlert, CirclePause, Droplet, Flower2, Hand, Leaf, Plug, Scale, SlidersHorizontal, Smile, TriangleAlert, Unplug, Wheat, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FACES, MOODS } from "@/lib/moods";
-import { get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
+import { maxRun, get, live, ONLINE_DEMO, setAuto, setPreview, setStage, setState, setWorld, useStation, type Day, type LogEvent, type Opinion, type World } from "@/lib/station";
 import { LiveLine, SeasonBars, WaterJar, YearFlower } from "./Charts";
 
 export type Tab = "demo" | "live" | "why" | "log" | "year" | "moods";
@@ -118,7 +118,7 @@ function Why() {
       <p>{live ? s.reason : "The plant station is not connected"}.</p>
     </div>
     <ul className="rules">
-      <li>Pump runs for 10 seconds at most</li>
+      <li>Pump runs for {maxRun(s)} seconds at most{s?.source === "sim" && " (demo mode, normally 10)"}</li>
       <li>Then it rests for {s?.demo ? "30 seconds (demo mode, normally 10 minutes)" : "10 minutes"}</li>
       <li>No pump on bad readings or a lost link</li>
       <li>STOP always wins</li>
@@ -167,7 +167,7 @@ function ModelCard() {
   </div>;
 }
 
-const STOP_REASONS: Record<string, string> = { done: "finished", stop: "stopped by hand", limit: "reached the 10 second limit", button: "stopped with the button", link: "lost the laptop link", "link (assumed)": "lost the link", error: "sensor error" };
+const STOP_REASONS: Record<string, string> = { done: "finished", stop: "stopped by hand", limit: "reached the time limit", button: "stopped with the button", link: "lost the laptop link", "link (assumed)": "lost the link", error: "sensor error" };
 const WHO: Record<string, string> = { website: "you, on this website", automatic: "automatic watering" };
 function entry(e: LogEvent): [LucideIcon, string] {
   switch (e.kind) {
