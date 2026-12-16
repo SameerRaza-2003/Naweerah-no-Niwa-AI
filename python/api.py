@@ -1,0 +1,130 @@
+"""Local service between the Arduino and the website.
+
+    python api.py --fake          pretend Arduino, no board needed
+    python api.py --port COM3     the real one
+"""
+import argparse
+import asyncio
+import threading
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from db import DEFAULT_PATH, Database
+from fake_device import FakeDevice
+from receiver import SerialDevice, Station
+
+# Only our own website may control the pump, not any page open in the browser
+WEBSITE = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+def create_app(device, db_path=DEFAULT_PATH, demo=False):
+    listeners: set[asyncio.Queue] = set()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        loop = asyncio.get_running_loop()
+
+        def deliver(message):
+            for queue in listeners:
+                if queue.full():
+                    queue.get_nowait()          # a slow page loses old news, not new
+                queue.put_nowait(message)
+
+        db = Database(db_path)
+        station = app.state.station = Station(
+            device, db, demo=demo, publish=lambda m: loop.call_soon_threadsafe(deliver, m))
+        worker = threading.Thread(target=station.run, daemon=True)
+        worker.start()
+        yield
+        station.running = False
+        await asyncio.to_thread(worker.join, 5)
+        db.close()
+
+    app = FastAPI(title="Naweerah station", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=WEBSITE, allow_methods=["GET", "POST"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+
+    @app.middleware("http")
+    async def own_website_only(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if request.method == "POST" and origin is not None and origin not in WEBSITE:
+            return JSONResponse({"detail": "Unknown website"}, status_code=403)
+        return await call_next(request)
+
+    def station() -> Station:
+        return app.state.station
+
+    @app.get("/status")
+    def status():
+        return station().status()
+
+    @app.get("/history")
+    def history(hours: float = Query(24, gt=0, le=24 * 400), limit: int = Query(2000, ge=1, le=20000)):
+        s = station()
+        with s.lock:
+            return s.db.history(time.time() - hours * 3600, s.device.source, limit)
+
+    @app.get("/events")
+    def events(limit: int = Query(50, ge=1, le=1000)):
+        s = station()
+        with s.lock:
+            return s.db.events(s.device.source, limit)
+
+    @app.post("/pump/request")
+    def pump_request():
+        decision = station().request_water("website")
+        return {"allowed": decision.allowed, "reason": decision.reason}
+
+    @app.post("/pump/stop")
+    def pump_stop():
+        return {"sent": station().stop("website")}
+
+    @app.post("/auto/{state}")
+    def auto(state: bool):
+        station().set_auto(state)
+        return {"auto": state}
+
+    @app.websocket("/live")
+    async def live(socket: WebSocket):
+        origin = socket.headers.get("origin")
+        if origin is not None and origin not in WEBSITE:
+            await socket.close(code=1008)
+            return
+        await socket.accept()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+        listeners.add(queue)
+
+        async def forward():
+            await socket.send_json({"type": "status", "status": station().status()})
+            while True:
+                await socket.send_json(await queue.get())
+
+        sender = asyncio.create_task(forward())
+        try:
+            while True:
+                await socket.receive_text()     # only used to notice when the page closes
+        except WebSocketDisconnect:
+            pass
+        finally:
+            sender.cancel()
+            listeners.discard(queue)
+
+    return app
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    args = argparse.ArgumentParser(description="Naweerah station")
+    args.add_argument("--fake", action="store_true", help="use a pretend Arduino")
+    args.add_argument("--port", default="COM3")
+    args.add_argument("--demo", action="store_true", help="short cooldown, for showing the project")
+    opts = args.parse_args()
+    demo = opts.demo or opts.fake
+    chosen = FakeDevice(demo=demo) if opts.fake else SerialDevice(opts.port)
+    uvicorn.run(create_app(chosen, demo=demo), host="127.0.0.1", port=8000)

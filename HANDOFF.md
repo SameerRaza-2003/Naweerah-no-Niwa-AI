@@ -17,7 +17,9 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 | Sketch on the board now | `firmware/stage4_oled_hello` |
 | LEDs and buzzer | Skipped on purpose. The green LED in rows 20 and 22 may still be plugged in; it is harmless |
 | Button, relay, pump | In hand, not wired |
-| Python, website | Not started |
+| Naweerah's faces (`firmware/naweerah`) | Written and compiles (71 % storage). **Not uploaded or seen yet**, the board was unplugged |
+| Python service (`python/`) | Built and passing its tests with a pretend Arduino. Not tried with the real board. Still missing: simulated year, trained model, `/seasons` |
+| Website | Not started |
 
 **Next action: build step 1, Naweerah's faces on the OLED, cycling as a demo.** It needs no new wiring.
 
@@ -69,6 +71,20 @@ $cli = 'C:\Program Files\Arduino CLI\arduino-cli.exe'
 & $cli board list
 & $cli compile --fqbn arduino:avr:uno firmware\stage4_oled_hello
 & $cli upload -p COM3 --fqbn arduino:avr:uno firmware\stage4_oled_hello
+```
+
+Python service and its tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q python\tests
+.\.venv\Scripts\python.exe python\api.py --fake
+```
+
+Screenshot every OLED face (board plugged in, `firmware/naweerah` uploaded):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\oled_shots.ps1 -Out shots.txt
+python tools\shots_to_png.py shots.txt sheet.png
 ```
 
 Read 10 fresh lines:

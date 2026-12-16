@@ -1,0 +1,88 @@
+"""A pretend Arduino, for building and testing without the board.
+
+It follows the same serial messages and enforces the same limits as the real one.
+Everything it produces is stored with source = 'sim'.
+"""
+import time
+
+from control import COOLDOWN_S, DEMO_COOLDOWN_S, DRY_ABOVE, LINK_TIMEOUT_S, MAX_RUN_S, WET_BELOW
+
+
+class FakeDevice:
+    source = "sim"
+
+    def __init__(self, clock=time.time, demo=True, soil=640.0, nap=0.05):
+        self.clock, self.nap = clock, nap
+        self.cooldown = DEMO_COOLDOWN_S if demo else COOLDOWN_S
+        self.soil, self.temp, self.hum, self.light = soil, 24.0, 52.0, 420
+        self.broken = False             # True = DHT22 fault
+        self.unplugged = False          # True = silent and deaf
+        self.pump_since = None
+        self.last_stop = None
+        self.last_heard = clock()
+        self.last_data = self.last_step = clock()
+        self.face, self.face_sent = None, 0
+        self.out = []
+
+    def send(self, line):
+        if self.unplugged:
+            return False
+        now = self.last_heard = self.clock()
+        if line == "CMD,STOP":
+            self._stop("button" if self.pump_since is None else "done", now)
+        elif line == "CMD,PUMP":
+            resting = self.last_stop is not None and now - self.last_stop < self.cooldown
+            if self.pump_since is None and not resting and not self.broken:
+                self.pump_since = now
+                self.out.append("PUMP,1")
+        return True
+
+    def read_lines(self):
+        if self.nap:
+            time.sleep(self.nap)
+        now = self.clock()
+        passed, self.last_step = now - self.last_step, now
+        if self.pump_since is not None:
+            self.soil = max(430, self.soil - 25 * passed)
+            if now - self.pump_since >= MAX_RUN_S:
+                self._stop("limit", now)
+            elif self.broken:
+                self._stop("error", now)
+            elif now - self.last_heard >= LINK_TIMEOUT_S:
+                self._stop("link", now)
+        else:
+            self.soil = min(1009, self.soil + 0.5 * passed)     # dries quickly, for demos
+        if now - self.last_data >= 2:
+            self.last_data = now
+            self.out.append("ERR,dht" if self.broken else
+                            f"DATA,{int(self.soil)},{self.temp:.1f},{self.hum:.1f},{self.light}")
+        face = self._face(now)
+        if face != self.face or now - self.face_sent >= 10:
+            self.face, self.face_sent = face, now
+            self.out.append(f"FACE,{face}")
+        lines, self.out = self.out, []
+        return [] if self.unplugged else lines
+
+    def close(self):
+        pass
+
+    def _stop(self, reason, now):
+        if self.pump_since is not None:
+            self.pump_since = None
+            self.out.append(f"PUMP,0,{reason}")
+        self.last_stop = now
+
+    def _face(self, now):
+        if self.broken:
+            return "error"
+        if self.pump_since is not None:
+            return "watering"
+        if now - self.last_heard >= LINK_TIMEOUT_S:
+            return "offline"
+        if self.soil > DRY_ABOVE:
+            return "dry"
+        if self.soil < WET_BELOW:
+            return "wet"
+        if self.last_stop is not None and now - self.last_stop < self.cooldown:
+            return "cooldown"
+        return "happy"

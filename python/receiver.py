@@ -1,0 +1,225 @@
+"""Talks to the Arduino (real or pretend), stores readings, applies the control layer."""
+import math
+import re
+import threading
+import time
+
+from control import DRY_ABOVE, Controller, soil_label
+
+REC_EVERY_S = 2
+NUMBER = re.compile(r"-?\d+(\.\d+)?$")
+
+
+def parse_line(line: str):
+    """Turn one serial line into (kind, value). Anything odd becomes ("junk", None)."""
+    parts = line.strip().split(",")
+    if parts[0] == "DATA":
+        if len(parts) != 5 or not all(NUMBER.match(p) for p in parts[1:]):
+            return "junk", None
+        try:
+            values = {"soil": int(parts[1]), "temp": float(parts[2]),
+                      "hum": float(parts[3]), "light": int(parts[4])}
+        except ValueError:
+            return "junk", None
+        return ("data" if is_possible(values) else "bad"), values
+    if parts[0] == "ERR" and len(parts) == 2:
+        return "bad", None
+    if parts[0] == "PUMP" and len(parts) >= 2 and parts[1] in ("0", "1"):
+        return ("pump_on", None) if parts[1] == "1" else ("pump_off", parts[2] if len(parts) > 2 else "done")
+    if parts[0] == "FACE" and len(parts) == 2 and re.fullmatch(r"[a-z]{2,12}", parts[1]):
+        return "face", parts[1]
+    return "junk", None
+
+
+def is_possible(v) -> bool:
+    """The DHT22 measures -40 to 80 C. Loose wiring once gave a 'valid' 125 C / 100 %."""
+    return (0 <= v["soil"] <= 1023 and 0 <= v["light"] <= 1023
+            and math.isfinite(v["temp"]) and -40 <= v["temp"] <= 80 and 0 <= v["hum"] <= 100)
+
+
+def threshold_advice(values) -> int:
+    """Placeholder advisor until the trained model exists (build step 8)."""
+    return int(values["soil"] > DRY_ABOVE)
+
+
+class SerialDevice:
+    """The real Arduino on a USB port. Reconnects by itself if unplugged."""
+
+    source = "real"
+
+    def __init__(self, port="COM3"):
+        self.port, self.link, self.buffer = port, None, b""
+
+    def read_lines(self):
+        import serial
+        try:
+            if self.link is None:
+                self.link = serial.Serial(self.port, 9600, timeout=0.1, write_timeout=1)
+                self.buffer = b""
+            self.buffer += self.link.read(self.link.in_waiting or 1)
+        except (serial.SerialException, OSError):
+            self.close()
+            time.sleep(1)
+            return []
+        *lines, self.buffer = self.buffer.split(b"\n")
+        self.buffer = self.buffer[-200:]
+        return [l.decode("ascii", "ignore").strip() for l in lines]
+
+    def send(self, line):
+        import serial
+        if self.link is None:
+            return False
+        try:
+            self.link.write((line + "\n").encode())
+            return True
+        except (serial.SerialException, OSError):
+            self.close()
+            return False
+
+    def close(self):
+        if self.link is not None:
+            try:
+                self.link.close()
+            except OSError:
+                pass
+            self.link = None
+
+
+class Station:
+    """Everything the website needs to know, kept up to date from the device."""
+
+    def __init__(self, device, db, demo=False, advisor=threshold_advice, clock=time.time, publish=None):
+        self.device, self.db, self.advisor, self.clock = device, db, advisor, clock
+        self.publish = publish or (lambda message: None)
+        self.control = Controller(demo, db.last_stop(device.source))
+        self.auto = False               # automatic watering starts switched off
+        self.reading = self.advice = None
+        self.reading_ok = False
+        self.face = None
+        self.was_online = False
+        self.last_rec = 0.0
+        self.lock = threading.RLock()
+        self.running = False
+
+    # ----- main loop -----
+    def run(self):
+        self.running = True
+        while self.running:
+            self.step()
+        self.device.send("CMD,STOP")
+        self.device.close()
+
+    def step(self):
+        lines = self.device.read_lines()
+        with self.lock:
+            for line in lines:
+                self.handle(line)
+            self.tick()
+
+    def handle(self, line):
+        now = self.clock()
+        kind, value = parse_line(line)
+        if kind == "junk":
+            return
+        self.control.heard(now)
+        if kind == "data":
+            self.reading, self.reading_ok = value, True
+            self.advice = self.advisor(value)
+            self.control.reading(value["soil"], now)
+            self.store(now, value, True)
+        elif kind == "bad":
+            if self.reading_ok or self.reading is None:
+                self.event(now, "sensor_error", "The sensor sent a missing or impossible value")
+            self.reading_ok, self.advice = False, None
+            self.control.bad_reading()
+            self.store(now, value, False)
+        elif kind == "pump_on":
+            self.control.pump_started(now)
+            self.event(now, "pump_on", "Watering started")
+        elif kind == "pump_off":
+            self.control.pump_stopped(now)
+            self.event(now, "pump_off", value)
+        elif kind == "face" and value != self.face:     # repeats are ignored
+            self.face = value
+            self.publish({"type": "face", "face": value})
+            return
+        self.publish({"type": "status", "status": self.status()})
+
+    def tick(self):
+        now = self.clock()
+        online = self.control.online(now)
+        if online != self.was_online:
+            self.was_online = online
+            self.event(now, "online" if online else "offline",
+                       "The Arduino is connected" if online else "The Arduino went quiet")
+            if not online:
+                self.face = None
+                if self.control.pump_on_since is not None:
+                    # The Arduino stops the pump itself when the link is lost
+                    self.control.pump_stopped(now)
+                    self.event(now, "pump_off", "link (assumed)")
+            self.publish({"type": "status", "status": self.status()})
+        why = self.control.must_stop(now)
+        if why:
+            self.device.send("CMD,STOP")
+        if self.control.request_expired(now):
+            self.device.send("CMD,STOP")
+            self.event(now, "no_reply", "The Arduino did not confirm the pump")
+        if now - self.last_rec >= REC_EVERY_S:
+            self.last_rec = now
+            self.device.send(f"REC,{self.advice or 0}")
+            if self.auto and self.advice:
+                self.request_water("automatic")
+
+    # ----- actions -----
+    def request_water(self, who):
+        with self.lock:
+            now = self.clock()
+            decision = self.control.may_water(now)
+            if decision.allowed:
+                if self.device.send("CMD,PUMP"):
+                    self.control.request_sent(now)
+                    self.event(now, "pump_request", who)
+                else:
+                    decision.allowed, decision.reason = False, "The Arduino is not connected"
+            elif who != "automatic":
+                self.event(now, "refused", decision.reason)
+            return decision
+
+    def stop(self, who):
+        with self.lock:
+            sent = self.device.send("CMD,STOP")
+            now = self.clock()
+            self.control.manual_stop(now)
+            self.event(now, "manual_stop", who)
+            return sent
+
+    def set_auto(self, on):
+        with self.lock:
+            self.auto = on
+            self.event(self.clock(), "auto", "on" if on else "off")
+
+    # ----- helpers -----
+    def store(self, now, values, valid):
+        self.db.add_reading(now, values, valid, self.advice,
+                            self.control.pump_on_since is not None, self.device.source)
+
+    def event(self, now, kind, detail):
+        self.publish({"type": "event", "event": self.db.add_event(now, kind, detail, self.device.source)})
+
+    def status(self):
+        with self.lock:
+            now = self.clock()
+            decision = self.control.may_water(now)
+            started = self.control.pump_on_since
+            return {
+                "ts": now, "online": self.control.online(now), "source": self.device.source,
+                "reading": self.reading, "reading_ok": self.reading_ok,
+                "soil_label": soil_label(self.reading["soil"]) if self.reading and self.reading_ok else None,
+                "advice": self.advice, "advisor": "threshold (placeholder)",
+                "may_water": decision.allowed, "reason": decision.reason,
+                "pump_on": started is not None,
+                "pump_seconds": round(now - started, 1) if started is not None else 0,
+                "cooldown_left": round(self.control.cooldown_left(now)),
+                "auto": self.auto, "demo": self.control.demo, "face": self.face,
+            }
