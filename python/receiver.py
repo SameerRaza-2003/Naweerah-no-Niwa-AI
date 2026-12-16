@@ -98,6 +98,7 @@ class Station:
         self.face = None
         self.was_online = False
         self.last_rec = 0.0
+        self.stopping = False           # repeat STOP until the Arduino confirms
         self.lock = threading.RLock()
         self.running = False
 
@@ -160,7 +161,9 @@ class Station:
                     self.event(now, "pump_off", "link (assumed)")
             self.publish({"type": "status", "status": self.status()})
         why = self.control.must_stop(now)
-        if why:
+        if self.control.pump_on_since is None:
+            self.stopping = False
+        if why or self.stopping:
             self.device.send("CMD,STOP")
         if self.control.request_expired(now):
             self.device.send("CMD,STOP")
@@ -190,6 +193,7 @@ class Station:
         with self.lock:
             sent = self.device.send("CMD,STOP")
             now = self.clock()
+            self.stopping = self.control.pump_on_since is not None
             self.control.manual_stop(now)
             self.event(now, "manual_stop", who)
             return sent

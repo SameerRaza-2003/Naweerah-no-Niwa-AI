@@ -108,6 +108,19 @@ def test_manual_stop_is_immediate_and_starts_cooldown():
     assert not rig.station.request_water("website").allowed
 
 
+def test_lost_stop_command_is_repeated():
+    rig = Rig()
+    rig.station.request_water("website")
+    rig.run(1)
+    real_send, lost = rig.device.send, []
+    rig.device.send = lambda line: lost.append(line) or True    # this one gets lost
+    rig.station.stop("website")
+    rig.device.send = real_send
+    assert lost == ["CMD,STOP"] and rig.pumping()
+    rig.run(0.5)
+    assert not rig.pumping()
+
+
 def test_sensor_fault_stops_pump_and_blocks_watering():
     rig = Rig()
     rig.station.request_water("website")

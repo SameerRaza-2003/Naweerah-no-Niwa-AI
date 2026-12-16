@@ -7,14 +7,14 @@ $rows = @()
 try {
   foreach ($k in $Keys.ToCharArray()) {
     $p.DiscardInBuffer()
-    $p.Write([string]$k); Start-Sleep -Milliseconds $WaitMs
-    $p.Write('S')
-    for ($i = 0; $i -lt 6; $i++) {
+    $p.Write("SHOW,$k`n"); Start-Sleep -Milliseconds $WaitMs
+    $p.Write("SHOT`n")
+    for ($i = 0; $i -lt 12; $i++) {
       $l = $p.ReadLine().Trim()
       if ($l -match 'SHOT,([0-9A-F]{2048})') { $rows += "$k $($Matches[1])"; break }
     }
   }
-  $p.Write('R')
+  $p.Write("SHOW,-`n")
 } finally { $p.Close() }
 [System.IO.File]::WriteAllLines($Out, $rows)
 "saved $($rows.Count) screenshots"

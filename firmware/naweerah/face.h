@@ -37,13 +37,14 @@ class NaweerahFace {
 
   // Draws one strip-pass. f = face, ms = time since this face began,
   // seconds = number shown beside the label (-1 hides it)
-  void draw(Face f, unsigned long ms, int seconds) {
+  // offline = show "AI: OFFLINE" in the label instead
+  void draw(Face f, unsigned long ms, int seconds, bool offline = false) {
     t = ms / 120;                       // animation tick
     cx = 36;
     if (f == F_COLD) cx += (t & 1) ? 1 : -1;   // shivering
     head(f);
     extras(f);
-    bubble(f, ms, seconds);
+    bubble(f, ms, seconds, offline);
   }
 
  private:
@@ -89,8 +90,14 @@ class NaweerahFace {
 
   void ear(int8_t d, bool droop, bool flat, bool twitch) {
     int8_t tipX = 25, tipY = 0;
-    if (droop) { tipX = 34; tipY = 13; }
-    else if (flat) { tipX = 33; tipY = 5; }
+    if (droop) {                        // floppy, folded down at the sides
+      ink(1);
+      s.drawTriangle(cx + d * 7, 7, cx + d * 28, 34, cx + d * 34, 18 + (t >> 2) % 2);
+      ink(0);
+      s.drawTriangle(cx + d * 15, 12, cx + d * 28, 27, cx + d * 31, 19);
+      return;
+    }
+    if (flat) { tipX = 33; tipY = 5; }
     else if (twitch) { tipX = 28; tipY = 2; }
     ink(1);
     s.drawTriangle(cx + d * 29, 29, cx + d * 7, 12, cx + d * tipX, tipY);
@@ -128,7 +135,7 @@ class NaweerahFace {
     eye(-1, left);
     eye(1, right);
     mouth(m);
-    if (blush) { cheek(cx - 20); cheek(cx + 17); }
+    if (blush) { cheek(cx - 21); cheek(cx + 13); }
   }
 
   void eye(int8_t d, Eyes e) {
@@ -221,7 +228,7 @@ class NaweerahFace {
 
   void cheek(int16_t x) {
     ink(0);
-    for (uint8_t i = 0; i < 2; i++) s.drawLine(x + i * 3, 53, x + 2 + i * 3, 50);
+    for (uint8_t i = 0; i < 3; i++) s.drawLine(x + i * 3, 53, x + 2 + i * 3, 50);
   }
 
   // ---------- things around her ----------
@@ -230,49 +237,100 @@ class NaweerahFace {
     s.drawTriangle(x - 2, y - 1, x + 3, y - 1, x, y - 5);
   }
 
+  // a tear or sweat drop that shows up on her white face
+  void outlinedDrop(int16_t x, int16_t y) {
+    ink(0); s.drawDisc(x, y, 3); s.drawTriangle(x - 3, y - 1, x + 4, y - 1, x, y - 7);
+    ink(1); s.drawDisc(x, y, 1); s.drawVLine(x, y - 3, 3);
+  }
+
+  // little scenes in the gap between the bubble and the label
   void extras(Face f) {
+    uint8_t slow = t >> 2;
     ink(1);
     switch (f) {
-      case F_DRY: {                                          // tears
-        int16_t y = 50 + (t % 8);
-        ink(0); s.drawDisc(cx - 12, y, 2); s.drawDisc(cx + 12, y, 2);
-        ink(1); s.drawPixel(cx - 12, y); s.drawPixel(cx + 12, y);
+      case F_BOOT:                                           // sunrise
+        s.drawDisc(100, 50, 7, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+        s.drawHLine(80, 50, 41);
+        s.drawVLine(100, 37 - (slow & 1), 4);
+        s.drawLine(90, 41, 87, 38); s.drawLine(110, 41, 113, 38);
         break;
-      }
-      case F_WATERING:                                       // falling drops
-        for (uint8_t i = 0; i < 4; i++) {
-          drop(76 + i * 15, 46 - ((t * 2 + i * 11) % 8 ? 0 : 1) - 8 + ((t * 2 + i * 7) % 10));
+      case F_HAPPY:
+        sprout(100, slow & 1, false);
+        heart(84, 41 - (t >> 1) % 5); heart(116, 37 + (t >> 1) % 5);
+        break;
+      case F_WINK:
+        heart(84, 40 - (t >> 1) % 4); heart(100, 36 + (t >> 1) % 4); heart(116, 40 - (t >> 1) % 4);
+        break;
+      case F_DRY:
+        outlinedDrop(cx - 13, 51 + t % 8);
+        outlinedDrop(cx + 13, 51 + (t + 4) % 8);
+        ink(1); sprout(100, 0, true);
+        break;
+      case F_WET:                                            // moving water
+        for (uint8_t i = 0; i < 52; i++) {
+          uint8_t w = (i + t) % 8;
+          s.drawPixel(75 + i, 40 + (w < 4 ? w : 7 - w));
+          s.drawPixel(75 + i, 46 + (w < 4 ? 3 - w : w - 4));
         }
         break;
-      case F_COOLDOWN: {                                     // cup of tea
+      case F_WATERING:                                       // falling drops
+        for (uint8_t i = 0; i < 4; i++) drop(79 + i * 14, 34 + (t * 2 + i * 7) % 14);
+        break;
+      case F_COOLDOWN:                                       // cup of tea
         ink(0); s.drawRBox(cx - 9, 53, 21, 11, 2);
         ink(1); s.drawRBox(cx - 7, 55, 14, 9, 2);
         s.drawCircle(cx + 8, 59, 2);
         ink(0); s.drawVLine(cx - 3 + ((t >> 1) & 1), 57, 3); s.drawVLine(cx + 1 + ((t >> 1) & 1), 57, 3);
+        ink(1);                                              // sand clock dots
+        for (uint8_t i = 0; i <= slow % 4; i++) s.drawDisc(88 + i * 8, 44, 1);
+        break;
+      case F_HOT: {                                          // blazing sun
+        outlinedDrop(cx + 21, 36 + t % 10);
+        ink(1); s.drawDisc(100, 39, 5);
+        uint8_t r = 8 + (slow & 1);
+        s.drawVLine(100, 39 - r - 2, 3); s.drawVLine(100, 39 + r, 3);
+        s.drawHLine(100 - r - 2, 39, 3); s.drawHLine(100 + r, 39, 3);
+        s.drawLine(93, 32, 92, 31); s.drawLine(107, 32, 108, 31);
+        s.drawLine(93, 46, 92, 47); s.drawLine(107, 46, 108, 47);
         break;
       }
-      case F_HOT: {                                          // sweat
-        int16_t y = 34 + (t % 10);
-        ink(0); s.drawDisc(cx + 24, y, 4);
-        ink(1); drop(cx + 24, y);
+      case F_COLD:                                           // snow
+        for (uint8_t i = 0; i < 4; i++) {
+          int16_t x = 80 + i * 14, y = 31 + (t + i * 9) % 17;
+          s.drawHLine(x - 2, y, 5); s.drawVLine(x, y - 2, 5);
+          s.drawPixel(x - 1, y - 1); s.drawPixel(x + 1, y + 1);
+        }
         break;
-      }
-      case F_DARK:                                           // moon + zzz
-        s.drawDisc(120, 50, 0);
+      case F_DARK:                                           // moon and zzz
+        s.drawDisc(114, 39, 7); ink(0); s.drawDisc(111, 37, 6); ink(1);
         s.setFont(u8g2_font_5x8_tr);
-        s.drawStr(62, 22 - (t >> 2) % 3, "z");
+        for (uint8_t i = 0; i <= slow % 3; i++) s.drawStr(76 + i * 9, 49 - i * 6, "z");
         break;
-      case F_OFFLINE:
-        s.setFont(u8g2_font_6x10_tr);
-        if ((t >> 2) & 1) s.drawStr(64, 12, "?");
+      case F_ERROR:                                          // warning sign
+        s.drawTriangle(92, 50, 109, 50, 100, 36);
+        ink(0); s.drawVLine(100, 41, 5); s.drawPixel(100, 48); ink(1);
         break;
-      case F_ERROR:
-        s.setFont(u8g2_font_6x10_tr);
-        if ((t >> 1) & 1) s.drawStr(66, 12, "!");
+      case F_OFFLINE:                                        // unplugged cable
+        s.drawHLine(76, 44, 13); s.drawBox(89, 41, 5, 7); s.drawHLine(94, 42, 3); s.drawHLine(94, 46, 3);
+        s.drawFrame(104 + (slow & 1), 41, 5, 7); s.drawHLine(109 + (slow & 1), 44, 14);
         break;
-      case F_HAPPY: heart(66, 12 - (t >> 1) % 4); break;
-      case F_WINK:  heart(66, 12 - (t >> 1) % 4); break;
+      case F_STOP:                                           // no-entry sign
+        s.drawDisc(100, 44, 6); ink(0); s.drawBox(96, 43, 9, 3); ink(1);
+        break;
       default: break;
+    }
+  }
+
+  void sprout(int16_t x, uint8_t sway, bool wilted) {
+    s.drawBox(x - 5, 48, 11, 2); s.drawBox(x - 4, 50, 9, 2);
+    if (wilted) {
+      s.drawLine(x, 47, x, 42); s.drawLine(x, 42, x + 4, 39);
+      s.drawLine(x + 4, 39, x + 7, 42); s.drawDisc(x + 8, 44, 1);
+      s.drawLine(x, 43, x - 4, 45);
+    } else {
+      s.drawVLine(x, 39, 9);
+      s.drawFilledEllipse(x - 4, 37 + sway, 3, 2);
+      s.drawFilledEllipse(x + 4, 38 - sway, 3, 2);
     }
   }
 
@@ -282,7 +340,7 @@ class NaweerahFace {
   }
 
   // ---------- speech bubble and label ----------
-  void bubble(Face f, unsigned long ms, int seconds) {
+  void bubble(Face f, unsigned long ms, int seconds, bool offline) {
     char line[12];
     const uint8_t left = 73, width = 55;
     uint8_t lines = pgm_read_byte(&FACE_TEXT[f][3][0]) ? 3 : 2;
@@ -307,7 +365,8 @@ class NaweerahFace {
     }
 
     // plain-English label, white box with dark letters
-    strcpy_P(line, FACE_TEXT[f][4]);
+    if (offline) seconds = -1;
+    strcpy_P(line, FACE_TEXT[offline ? F_OFFLINE : f][4]);
     char full[18];
     strcpy(full, line);
     if (seconds >= 60) {                                     // "WAIT 9:42"
@@ -326,9 +385,9 @@ class NaweerahFace {
     }
     s.setFont(u8g2_font_5x8_tr);
     uint8_t w = strlen(full) * 5;
-    s.drawRBox(left, 52, width, 12, 2);
+    s.drawRBox(left - 3, 53, width + 3, 11, 2);
     ink(0);
-    s.drawStr(left + (width - w) / 2, 61, full);
+    s.drawStr(left - 3 + (width + 4 - w) / 2, 61, full);
     ink(1);
   }
 };

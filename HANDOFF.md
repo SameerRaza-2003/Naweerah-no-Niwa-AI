@@ -14,10 +14,10 @@ It is presented through **Naweerah**, an original kawaii catgirl helper. Her fac
 |---|---|
 | Stage 1 sensors (soil, DHT22, LDR) | Passed, committed in `2519a5e` |
 | OLED "Hello" | Works. Found at 0x3C, and the user confirmed the text |
-| Sketch on the board now | `firmware/stage4_oled_hello` |
+| Sketch on the board now | `firmware/naweerah` |
 | LEDs and buzzer | Skipped on purpose. The green LED in rows 20 and 22 may still be plugged in; it is harmless |
 | Button, relay, pump | In hand, not wired |
-| Naweerah's faces (`firmware/naweerah`) | Written and compiles (71 % storage). **Not uploaded or seen yet**, the board was unplugged |
+| Naweerah's faces (`firmware/naweerah`) | All 13 checked by screenshot from the real OLED. The live-sensor version is on the board (89 % storage) but **not yet passed**: DHT22 reads 125 / 100 and soil reads about 5 in both the old and new sketch, so D2 / D3 wiring is being rechecked |
 | Python service (`python/`) | Built and passing its tests with a pretend Arduino. Not tried with the real board. Still missing: simulated year, trained model, `/seasons` |
 | Website | Not started |
 

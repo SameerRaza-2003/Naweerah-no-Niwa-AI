@@ -1,69 +1,226 @@
-// Naweerah, step 1: show every face in turn as a demo.
-// Serial test keys: a..m = hold one face, R = resume demo, S = send a screenshot.
+// Naweerah, step 2: live sensors + reacting faces.
+// Serial messages are described in docs/PLAN.md. Two extra test commands:
+//   SHOW,a .. SHOW,m  hold one face (SHOW,- = back to normal)
+//   SHOT              send a screenshot of the OLED
+#include <DHT.h>
 #include <Wire.h>
 #include "face.h"
 
+// Pins
+const int DHT_PIN = 2;
+const int SOIL_POWER_PIN = 3;
+const int SOIL_PIN = A0;
+const int LIGHT_PIN = A1;
+
+// When faces change. The second number is where she calms down again, so a
+// reading sitting on the edge does not make her flicker between two faces.
+// Soil numbers are provisional until real soil is measured.
+const int DRY_ON = 700, DRY_OFF = 670;
+const int WET_ON = 500, WET_OFF = 530;
+const int DARK_ON = 150, DARK_OFF = 200;
+const int HOT_ON = 380, HOT_OFF = 365;      // tenths of a degree
+const int COLD_ON = 120, COLD_OFF = 135;
+
+const unsigned long READ_EVERY = 2000;
+const unsigned long SOIL_SETTLE = 50;
+const unsigned long LINK_TIMEOUT = 10000;
+const unsigned long FACE_REPEAT = 10000;
+const unsigned long FACE_HOLD = 2000;
+
+DHT dht(DHT_PIN, DHT22);
 Screen screen(U8G2_R0, U8X8_PIN_NONE);
 NaweerahFace naweerah(screen);
 
-const unsigned long FACE_TIME = 5000;   // each face shows for 5 seconds
+int soil, light, temp10, hum10;             // temp10: 198 means 19.8 C
+uint8_t badReads = 0;
+bool haveReading = false;
+bool dry, wet, dark, hot, cold;
+
 Face face = F_BOOT;
-unsigned long faceStart = 0;
-bool demo = true;
+unsigned long faceStart = 0, faceSent = 0;
+char shown = '-';                           // face held by SHOW, or '-'
+
+unsigned long lastRead = 0;
+bool probeOn = false;
+unsigned long lastHeard = 0;
+bool linked = false;                        // is Python talking to us?
+unsigned long linkLost = 0;
+bool everLinked = false;
+
+char inbox[16];
+uint8_t inboxLen = 0;
 bool screenshot = false;
 
-void setFace(Face f) {
-  face = f;
-  faceStart = millis();
+// ---------- messages ----------
+void sendFace() {
   char name[12];
-  strcpy_P(name, FACE_TEXT[f][0]);
+  strcpy_P(name, FACE_TEXT[face][0]);
   Serial.print(F("FACE,"));
   Serial.println(name);
+  faceSent = millis();
 }
 
-void sendStrip() {                      // one strip of the screen, as hex
-  const char hex[] = "0123456789ABCDEF";
-  uint8_t *b = screen.getBufferPtr();
-  for (uint8_t i = 0; i < 128; i++) {
-    Serial.write(hex[b[i] >> 4]);
-    Serial.write(hex[b[i] & 15]);
+void printTenths(int v) {
+  if (v < 0) { Serial.print('-'); v = -v; }
+  Serial.print(v / 10);
+  Serial.print('.');
+  Serial.print(v % 10);
+}
+
+void handleLine() {
+  if (!strncmp_P(inbox, PSTR("REC,"), 4)) {
+    lastHeard = millis();
+    linked = everLinked = true;
+  } else if (!strncmp_P(inbox, PSTR("SHOW,"), 5)) {
+    shown = inbox[5];
+    if (shown >= 'a' && shown < 'a' + FACE_COUNT) setFace((Face)(shown - 'a'));
+    else shown = '-';
+  } else if (!strcmp_P(inbox, PSTR("SHOT"))) {
+    screenshot = true;
   }
 }
 
+void readSerial() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n') {
+      inbox[inboxLen] = 0;
+      if (inboxLen) handleLine();
+      inboxLen = 0;
+    } else if (c != '\r' && inboxLen < sizeof(inbox) - 1) {
+      inbox[inboxLen++] = c;
+    }
+  }
+}
+
+// ---------- sensors ----------
+void hysteresisHigh(bool &state, int value, int on, int off) { if (value > on) state = true; else if (value < off) state = false; }
+void hysteresisLow(bool &state, int value, int on, int off) { if (value < on) state = true; else if (value > off) state = false; }
+
+void readSensors(unsigned long now) {
+  // The soil probe gets power only for a moment, so it corrodes less
+  if (!probeOn && now - lastRead >= READ_EVERY - SOIL_SETTLE) {
+    digitalWrite(SOIL_POWER_PIN, HIGH);
+    probeOn = true;
+  }
+  if (now - lastRead < READ_EVERY) return;
+  lastRead = now;
+  soil = analogRead(SOIL_PIN);
+  digitalWrite(SOIL_POWER_PIN, LOW);
+  probeOn = false;
+  light = analogRead(LIGHT_PIN);
+
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (isnan(t) || isnan(h)) {
+    Serial.println(F("ERR,dht"));
+    if (badReads < 255) badReads++;
+    return;
+  }
+  if (t < -40 || t > 80 || h < 0 || h > 100) {
+    Serial.println(F("ERR,range"));
+    if (badReads < 255) badReads++;
+    return;
+  }
+  badReads = 0;
+  haveReading = true;
+  temp10 = t * 10 + (t < 0 ? -0.5 : 0.5);
+  hum10 = h * 10 + 0.5;
+
+  hysteresisHigh(dry, soil, DRY_ON, DRY_OFF);
+  hysteresisLow(wet, soil, WET_ON, WET_OFF);
+  hysteresisLow(dark, light, DARK_ON, DARK_OFF);
+  hysteresisHigh(hot, temp10, HOT_ON, HOT_OFF);
+  hysteresisLow(cold, temp10, COLD_ON, COLD_OFF);
+
+  Serial.print(F("DATA,"));
+  Serial.print(soil);
+  Serial.print(',');
+  printTenths(temp10);
+  Serial.print(',');
+  printTenths(hum10);
+  Serial.print(',');
+  Serial.println(light);
+}
+
+// ---------- mood ----------
+void setFace(Face f) {
+  face = f;
+  faceStart = millis();
+  sendFace();
+}
+
+Face mood(unsigned long now) {
+  if (badReads >= 2) return F_ERROR;        // one missed reading is normal
+  if (everLinked && !linked && now - linkLost < LINK_TIMEOUT) return F_OFFLINE;
+  if (dry) return F_DRY;
+  if (wet) return F_WET;
+  if (hot) return F_HOT;
+  if (cold) return F_COLD;
+  if (dark) return F_DARK;
+  return (now / 1000) % 40 < 4 ? F_WINK : F_HAPPY;   // a little wink now and then
+}
+
+void updateFace(unsigned long now) {
+  if (linked && now - lastHeard >= LINK_TIMEOUT) {
+    linked = false;
+    linkLost = now;
+  }
+  if (shown == '-') {
+    unsigned long age = now - faceStart;
+    bool waking = face == F_BOOT && (age < 4000 || (!haveReading && badReads < 2));
+    if (!waking) {
+      Face next = mood(now);
+      if (next != face && (next == F_ERROR || age >= FACE_HOLD)) setFace(next);
+    }
+  }
+  if (millis() - faceSent >= FACE_REPEAT) sendFace();
+}
+
+// ---------- screen ----------
+void sendStrip() {                          // one strip of the screen, as hex
+  uint8_t *b = screen.getBufferPtr();
+  for (uint8_t i = 0; i < 128; i++) {
+    for (int8_t shift = 4; shift >= 0; shift -= 4) {
+      uint8_t n = (b[i] >> shift) & 15;
+      Serial.write(n < 10 ? '0' + n : 'A' - 10 + n);
+    }
+  }
+}
+
+void drawScreen(unsigned long now) {
+  bool shot = screenshot;
+  screenshot = false;
+  unsigned long age = now - faceStart;
+  // Without Python the label takes turns: her mood, then "AI: OFFLINE"
+  bool offline = shown == '-' && !linked && (now / 3000) % 2;
+  int seconds = -1;
+  if (face == F_WATERING) seconds = age / 1000;
+  if (face == F_COOLDOWN) seconds = 599 - age / 1000;
+
+  if (shot) Serial.print(F("SHOT,"));
+  screen.firstPage();
+  do {
+    naweerah.draw(face, age, seconds, offline);
+    if (shot) sendStrip();
+    else readSerial();
+  } while (screen.nextPage());
+  if (shot) Serial.println();
+}
+
 void setup() {
+  pinMode(SOIL_POWER_PIN, OUTPUT);
+  digitalWrite(SOIL_POWER_PIN, LOW);
   Serial.begin(9600);
+  dht.begin();
   screen.setBusClock(400000);
   screen.begin();
   setFace(F_BOOT);
 }
 
 void loop() {
-  unsigned long now = millis();
-
-  if (Serial.available()) {
-    char c = Serial.read();
-    if (c >= 'a' && c < 'a' + FACE_COUNT) { demo = false; setFace((Face)(c - 'a')); }
-    else if (c == 'R') demo = true;
-    else if (c == 'S') screenshot = true;
-    now = millis();
-  }
-  if (demo && now - faceStart > FACE_TIME) {
-    setFace((Face)((face + 1) % FACE_COUNT));
-    now = millis();
-  }
-
-  unsigned long age = now - faceStart;
-  int seconds = -1;
-  if (face == F_WATERING) seconds = age / 1000;
-  if (face == F_COOLDOWN) seconds = 599 - age / 1000;
-
-  bool shot = screenshot;
-  screenshot = false;
-  if (shot) Serial.print(F("SHOT,"));
-  screen.firstPage();
-  do {
-    naweerah.draw(face, age, seconds);
-    if (shot) sendStrip();
-  } while (screen.nextPage());
-  if (shot) Serial.println();
+  readSerial();
+  readSensors(millis());
+  updateFace(millis());
+  drawScreen(millis());
 }
