@@ -55,16 +55,17 @@ export default function Farm() {
     {!entered ? <div className="welcome">
       <div className="card">
         <p className="script" lang="ur" dir="rtl">نویرہ</p>
+        <p className="name"><b>Naweerah</b> means flower petal</p>
         <h1>Naweerah no Niwa</h1>
         <p className="meaning">Naweerah's Garden</p>
         <p className="what"><Sprout aria-hidden />AI Smart Irrigation</p>
-        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah, whose name means flower petal, watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
+        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
         <button className="primary" onClick={enter} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
         <small>She speaks Japanese. You can mute her at any time.</small>
       </div>
     </div> : <>
       <header>
-        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah no Niwa</b><p className="meaning">Naweerah's Garden</p></div><p className="place"><strong>AI Smart Irrigation</strong>{mode === "rice" ? "Rice field" : "Farm"} north of Androon Lahore</p><Link /><DemoSwitch onStart={() => setTab("demo")} /></div>
+        <div className="brand"><p className="script" lang="ur" dir="rtl" aria-hidden>نویرہ</p><div><b>Naweerah</b><p className="meaning">flower petal</p></div><p className="place"><b>Naweerah no Niwa</b>Naweerah's Garden<strong>AI Smart Irrigation</strong></p><Link /><DemoSwitch onStart={() => setTab("demo")} /></div>
         <div className="tools">
           <button onClick={() => change({ muted: !settings.muted })} aria-pressed={settings.muted} aria-label={settings.muted ? "Turn sound on" : "Mute"}>{settings.muted ? <VolumeX /> : <Volume2 />}</button>
           <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><Gear /></button>

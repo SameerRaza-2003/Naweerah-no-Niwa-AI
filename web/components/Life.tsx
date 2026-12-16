@@ -109,30 +109,6 @@ function Lamps({ calm }: { calm: boolean }) {
 }
 
 const MATKA = [[0, 0], [0.09, 0], [0.18, 0.08], [0.205, 0.17], [0.17, 0.27], [0.085, 0.325], [0.08, 0.36], [0.115, 0.385]].map(([x, y]) => new THREE.Vector2(x, y));
-/** The garden's name, painted on a wooden board. */
-function Sign() {
-  const paint = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = 1024; c.height = 420;
-    const g = c.getContext("2d")!, font = getComputedStyle(document.body).fontFamily;
-    g.fillStyle = "#fff6ea"; g.fillRect(0, 0, 1024, 420);
-    g.strokeStyle = "#ff9fc0"; g.lineWidth = 14; g.strokeRect(22, 22, 980, 376);
-    g.textAlign = "center";
-    g.fillStyle = "#c93a6b"; g.font = `700 96px ${font}`; g.fillText("Naweerah no Niwa", 512, 168);
-    g.fillStyle = "#33302e"; g.font = `700 66px ${font}`; g.fillText("Naweerah's Garden", 512, 262);
-    g.fillStyle = "#1f7f59"; g.font = `700 50px ${font}`; g.fillText("AI Smart Irrigation", 512, 344);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, []);
-  return <group position={[2.75, 0, -3.4]} rotation-y={-0.2}>
-    {[-0.62, 0.62].map((x) => <mesh key={x} position={[x, 0.5, -0.05]} castShadow><cylinderGeometry args={[0.04, 0.045, 1, 10]} /><meshToonMaterial color="#8d5638" /></mesh>)}
-    <mesh position-y={0.98} castShadow><boxGeometry args={[1.72, 0.74, 0.06]} /><meshToonMaterial color="#b67f51" /></mesh>
-    <mesh position={[0, 0.98, 0.032]}><planeGeometry args={[1.6, 0.656]} /><meshToonMaterial map={paint} /></mesh>
-  </group>;
-}
-
 /** A charpai with a woven top, and a clay pot that keeps drinking water cool. */
 function Charpai() {
   const weave = useMemo(() => Array.from({ length: 11 }, (_, i) => (i - 5) * 0.135), []);
@@ -153,7 +129,6 @@ function Charpai() {
 
 export default function Life({ calm, night, wet, rice }: { calm: boolean; night: boolean; wet: boolean; rice: boolean }) {
   return <>
-    <Sign />
     {!rice && <Charpai />}
     {night ? <><Fireflies calm={calm} />{!rice && <Lamps calm={calm} />}</> : !calm && <><Pigeons />{!wet && <Butterflies />}</>}
   </>;
