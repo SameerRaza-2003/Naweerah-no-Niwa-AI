@@ -218,3 +218,12 @@ td, th { padding: 4px 8px 4px 0; text-align: left; }
   .controls, .controls.shifted { left: 50%; bottom: 16px; white-space: nowrap; }
 }
 .calm *, .calm *::before { animation: none !important; transition: none !important; }
+@media (max-width: 480px) {
+  .card h1 { font-size: 28px; white-space: nowrap; }
+  .brand { column-gap: 10px; padding-left: 14px; padding-right: 14px; }
+  .brand b { font-size: 16px; white-space: nowrap; }
+  .brand .script { font-size: 24px; }
+  .thanks { max-width: 138px; padding: 8px 10px; }
+  .thanks strong { font-size: 14px; }
+  .thanks > span { font-size: 12px; }
+}
