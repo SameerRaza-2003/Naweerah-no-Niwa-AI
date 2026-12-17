@@ -59,3 +59,16 @@ The yearly statistics are simulated and say so on screen.
 4. Press **Connect Arduino** and choose the Arduino.
 
 Keep the page open while watering. If it closes, the Arduino stops the pump by itself within 10 seconds.
+
+## Streamlit dashboard
+
+A plain second view of the same plant station, next to the 3D website. It uses the same Python service, so the same safety rules apply.
+
+```
+pip install -r requirements.txt
+python python/api.py --fake          # pretend Arduino (leave out --fake for the real one)
+streamlit run python/dashboard.py    # opens http://localhost:8501
+```
+
+It shows the live readings, what the AI Advisor or the decision tree thinks and why, Water now, STOP, automatic watering, the last hour as charts, the diary, and demo weather sliders for the pretend Arduino.
+
