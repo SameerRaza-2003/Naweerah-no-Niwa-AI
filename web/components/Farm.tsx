@@ -126,7 +126,7 @@ function useChangeOfScene(mode: Mode, gently: boolean) {
 }
 
 const MODES = [
-  { id: "garden", Icon: Flower2, name: "Garden", how: "Fuzzy logic" },
+  { id: "garden", Icon: Flower2, name: "Garden", how: "AI Advisor" },
   { id: "rice", Icon: Wheat, name: "Rice field", how: "Decision tree" },
 ] as const;
 function ModeSwitch({ mode }: { mode: Mode }) {

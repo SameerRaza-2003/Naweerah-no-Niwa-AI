@@ -8,7 +8,7 @@ type Stop = { title: string; text: string; tab: Tab | null; go?: () => void };
 const STOPS: Stop[] = [
   { title: "This is my flower", text: "Its sensors tell me four things: soil moisture, temperature, humidity and light.", tab: null, go: () => { void setMode("garden"); void setWorld({ soil: soil(72), temp: 24, hum: 55, light: 600, broken: false }); } },
   { title: "It gets thirsty", text: "The soil has dried out. Look how it droops, and watch the numbers on the panel.", tab: "live", go: () => void setWorld({ soil: soil(40), temp: 31, hum: 35 }) },
-  { title: "The AI gives its opinion", text: "Fuzzy logic asks how dry the soil is, not just yes or no. At 50 points or more it says: water it. Try dragging the dot.", tab: "why" },
+  { title: "The AI gives its opinion", text: "The AI Advisor asks how dry the soil is, not just yes or no. At 50 points or more it says: water it. Try dragging the dot.", tab: "why" },
   { title: "Then the water flows", text: "The safety rules agree, so the pump may run. It always stops by itself after a few seconds, then it rests.", tab: null, go: () => { if (getState().status?.source === "sim") void requestWater(); } },
   { title: "What if a sensor breaks?", text: "I broke the sensor. Now the safety rules say no, whatever the AI thinks. Safety always wins.", tab: "why", go: () => void setWorld({ broken: true }) },
   { title: "A second brain", text: "In the rice field a decision tree advises me. It learned from thousands of rows of real rice data. This map is everything it knows.", tab: "why", go: () => { void setWorld({ broken: false }); void setMode("rice"); } },

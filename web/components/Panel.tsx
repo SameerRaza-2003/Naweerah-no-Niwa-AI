@@ -121,11 +121,11 @@ function Why() {
   return <>
     <h2>Who decides?</h2>
     <div className="vote">
-      <h3>1. {rice ? "The decision tree says" : "The fuzzy logic says"}</h3><b>{advice}</b>
+      <h3>1. {rice ? "The decision tree says" : "The AI Advisor says"}</h3><b>{advice}</b>
       <p>{rice ? "It learned from a public rice dataset and looks at soil moisture and growth stage." : "Rules we wrote ourselves. Each can be partly true, and the truer it is, the more it counts."} It only gives an opinion.</p>
       {rice && <div className="stages" role="group" aria-label="Growth stage of the rice"><span>Growth stage</span>{[1, 2, 3, 4, 5, 6].map((n) => <button key={n} aria-pressed={stage === n} onClick={() => void setStage(n)}>{n}</button>)}</div>}
       {opinion && (rice ? <TreeWhy opinion={opinion} /> : <FuzzyWhy opinion={opinion} />)}
-      {other && <p className="other">The {rice ? "fuzzy logic" : "decision tree"} would say: <b>{other.water ? "water it" : "no water needed"}</b></p>}
+      {other && <p className="other">The {rice ? "AI Advisor" : "decision tree"} would say: <b>{other.water ? "water it" : "no water needed"}</b></p>}
     </div>
     <div className={`vote ${live && s.may_water ? "yes" : "no"}`}>
       <h3>2. The safety rules say</h3><b>{live && s.may_water ? <><Check aria-hidden />Watering is allowed</> : s?.pump_on && live ? <><Droplet aria-hidden />Watering now</> : <><CirclePause aria-hidden />Not now</>}</b>
@@ -195,7 +195,7 @@ function entry(e: LogEvent): [LucideIcon, string] {
     case "manual_stop": return [Hand, `STOP pressed by ${WHO[e.detail] ?? e.detail}`];
     case "refused": return [CirclePause, `Watering refused: ${e.detail}`];
     case "sensor_error": return [TriangleAlert, e.detail];
-    case "mode": return e.detail === "rice" ? [Wheat, "Moved to the rice field. The decision tree advises now."] : [Flower2, "Moved to the garden. The fuzzy logic advises now."];
+    case "mode": return e.detail === "rice" ? [Wheat, "Moved to the rice field. The decision tree advises now."] : [Flower2, "Moved to the garden. The AI Advisor advises now."];
     case "auto": return [Bot, `Automatic watering turned ${e.detail}`];
     case "online": return [Plug, e.detail];
     case "offline": return [Unplug, e.detail];

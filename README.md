@@ -20,7 +20,7 @@ The switch at the top picks who gives the advice, and the scene follows:
 
 | Mode | Advisor | Looks at |
 |---|---|---|
-| Garden | Fuzzy logic: IF-THEN rules we wrote (`python/advisors.py`) | Soil, temperature, humidity, light |
+| Garden | AI Advisor, built with fuzzy logic: IF-THEN rules we wrote (`python/advisors.py`) | Soil, temperature, humidity, light |
 | Rice field | Decision tree learned from public data (`python/train_model.py`) | Soil, growth stage |
 
 Neither can move the pump by itself: the safety rules in Python and on the Arduino are the same in both modes.
