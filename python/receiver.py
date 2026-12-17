@@ -362,6 +362,6 @@ class Station:
                 "cooldown_left": math.ceil(self.control.cooldown_left(now)),
                 "auto": self.auto, "demo": self.control.demo, "face": self.face,
                 "practice": self.practice, "can_switch_demo": self.home.source == "real",
-                "port": getattr(self.device, "port", None),
+                "port": getattr(getattr(self.device, "link", None), "port", None) or getattr(self.device, "port", None),
                 "broken": bool(getattr(self.device, "broken", False)),
             }

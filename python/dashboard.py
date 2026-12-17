@@ -7,12 +7,21 @@ A plain second view of the same plant station. It talks to the Python service (a
     streamlit run python/dashboard.py
 """
 import datetime as dt
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
 
 import httpx
+import psutil
 import pandas as pd
 import streamlit as st
 
 STATION = "http://127.0.0.1:8000"
+HERE = Path(__file__).resolve().parent
+STATION_LOG = Path(tempfile.gettempdir()) / "naweerah-station.log"
 MODES = {"garden": "Garden: AI Advisor (fuzzy logic)", "rice": "Rice field: decision tree"}
 WHO = {"website": "the website", "automatic": "automatic watering", "button": "the button"}
 STOPS = {"done": "finished", "limit": "run limit reached", "button": "button pressed", "stop": "STOP pressed",
@@ -32,9 +41,62 @@ def post(path, **params):
         st.toast("The plant station did not answer.")
         return None
     if response.status_code == 404:
-        reason = "This plant station is an older version. Close it and start it again: python python/api.py"
-        return {"ok": False, "allowed": False, "reason": reason}
+        return {"ok": False, "allowed": False, "old": True, "reason": "This plant station is an older version"}
     return response.json()
+
+
+# ----- the plant station itself, so one button can do everything -----
+def running_stations():
+    """Plant stations (api.py) listening on this computer."""
+    found = []
+    for link in psutil.net_connections(kind="tcp"):
+        if link.laddr and link.laddr.port == 8000 and link.status == psutil.CONN_LISTEN and link.pid:
+            try:
+                program = psutil.Process(link.pid)
+                if any(part.endswith("api.py") for part in program.cmdline()):
+                    found.append(program)
+            except psutil.Error:
+                pass
+    return found
+
+
+def start_station():
+    """Close any plant station on this computer and start this one. It finds the Arduino by itself."""
+    try:
+        httpx.post(STATION + "/pump/stop", timeout=2)        # never leave a pump running
+    except httpx.HTTPError:
+        pass
+    for program in running_stations():
+        program.terminate()
+        try:
+            program.wait(5)
+        except psutil.TimeoutExpired:
+            program.kill()
+    log = open(STATION_LOG, "ab")
+    alone = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name == "nt" \
+        else {"start_new_session": True}
+    subprocess.Popen([sys.executable, str(HERE / "api.py")], cwd=HERE.parent, stdin=subprocess.DEVNULL,
+                     stdout=log, stderr=subprocess.STDOUT, **alone)
+    for _ in range(40):
+        time.sleep(0.5)
+        try:
+            get("/status")
+            return True
+        except httpx.HTTPError:
+            pass
+    return False
+
+
+def connect_arduino():
+    """Returns None when connected, or why not."""
+    answer = post("/connect")
+    if answer is None or answer.get("old"):
+        if not start_station():
+            return f"The plant station did not start. Its messages are in {STATION_LOG}"
+        if get("/status")["source"] == "real":
+            return None
+        answer = post("/connect")
+    return None if answer and answer["ok"] else (answer or {}).get("reason", "The plant station did not answer")
 
 
 def note(text):
@@ -75,7 +137,12 @@ try:
     get("/status")
 except httpx.HTTPError:
     st.error("The plant station is not running.")
-    st.code("python python/api.py --fake      # pretend Arduino\npython python/api.py             # real Arduino", language="bash")
+    if st.button("▶ Start the plant station", type="primary"):
+        with st.spinner("Starting it. With the Arduino plugged in, it connects by itself..."):
+            started = start_station()
+        if started:
+            st.rerun()
+        st.error(f"It did not start. Its messages are in {STATION_LOG}")
     st.stop()
 
 
@@ -95,13 +162,13 @@ def live():
             st.error("The Arduino is not answering. Watering is blocked until it does.")
     with button:
         if not real and st.button("🔌 Connect Arduino", type="primary", width="stretch"):
-            with st.spinner("Looking for the Arduino..."):
-                answer = post("/connect")
-            if answer and answer["ok"]:
+            with st.spinner("Connecting to the Arduino..."):
+                problem = connect_arduino()
+            if problem:
+                note(problem)
+            else:
                 note("Connected. The Arduino restarts when it is opened, so the first readings take a few seconds.")
                 st.rerun()
-            elif answer:
-                note(answer["reason"])
         if real and st.button("Use the pretend plant", width="stretch"):
             answer = post("/play/true")
             if answer and answer["ok"]:
