@@ -32,6 +32,7 @@ export default function Farm() {
   const { shown, veil } = useChangeOfScene(mode, entered && !settings?.calm);
 
   useEffect(() => { setSettings(loadSettings()); preloadSounds(); return connect(); }, []);
+  useBelowTheCorner(entered);
   useEffect(() => {
     if (!settings) return;
     setVolume(settings.volume, settings.muted);
@@ -108,6 +109,19 @@ function ArduinoButton() {
     {real ? <><Unplug aria-hidden />Back to the demo plant</> : <><Usb aria-hidden />Connect Arduino</>}</button>;
 }
 
+/** On narrow screens the garden and rice field card sits under the corner card, however tall that card is. */
+function useBelowTheCorner(entered: boolean) {
+  useEffect(() => {
+    const corner = document.querySelector(".brand");
+    if (!corner) return;
+    const place = () => document.documentElement.style.setProperty("--corner-bottom", `${Math.round(corner.getBoundingClientRect().bottom)}px`);
+    const watch = new ResizeObserver(place);
+    watch.observe(corner);
+    place();
+    return () => watch.disconnect();
+  }, [entered]);
+}
+
 /** Covers the world for a moment, so one field never flickers into the other. */
 function useChangeOfScene(mode: Mode, gently: boolean) {
   const [shown, setShown] = useState(mode);
@@ -139,8 +153,9 @@ function Link() {
   const connected = useStation((s) => s.connected);
   const status = useStation((s) => s.status);
   const online = connected && status?.online;
-  const text = !connected ? "Plant station is not running" : !online ? "Arduino not connected" : status.source === "sim" ? "Demo. Nothing here is real" : "Live from the Arduino";
-  return <span className={!online ? "link" : status.source === "sim" ? "link sim" : "link on"}>{text}</span>;
+  if (online && status.source === "sim") return null;          // the pretend plant: Connect Arduino already says so
+  const text = !connected ? "Plant station is not running" : !online ? "Arduino not connected" : "Live from the Arduino";
+  return <span className={online ? "link on" : "link"}>{text}</span>;
 }
 
 function Controls({ shifted }: { shifted: boolean }) {
