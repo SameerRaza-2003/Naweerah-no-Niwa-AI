@@ -27,10 +27,14 @@ def get(path, **params):
 
 def post(path, **params):
     try:
-        return httpx.post(STATION + path, params=params, timeout=3).json()
+        response = httpx.post(STATION + path, params=params, timeout=5)
     except httpx.HTTPError:
         st.toast("The plant station did not answer.")
         return None
+    if response.status_code == 404:
+        reason = "This plant station is an older version. Close it and start it again: python python/api.py"
+        return {"ok": False, "allowed": False, "reason": reason}
+    return response.json()
 
 
 def when(ts):
@@ -76,14 +80,27 @@ def live():
     r = s["reading"] or {}
     real = s["source"] == "real"
 
-    left, right = st.columns([3, 1])
+    left, button, right = st.columns([5, 2, 2], vertical_alignment="center")
     with left:
-        if not s["online"]:
-            st.error("The Arduino is not connected. Watering is blocked.")
-        elif not real:
-            st.warning("Demo mode: a pretend Arduino. Nothing here is real.")
+        if not real:
+            st.info("Pretend plant: these readings are not from the sensors.")
+        elif s["online"]:
+            st.success(f"Connected to the Arduino{' on ' + s['port'] if s.get('port') else ''}.")
         else:
-            st.success("Connected to the real Arduino.")
+            st.error("The Arduino is not answering. Watering is blocked until it does.")
+    with button:
+        if not real and st.button("🔌 Connect Arduino", type="primary", width="stretch"):
+            answer = post("/connect")
+            if answer and answer["ok"]:
+                st.rerun()
+            elif answer:
+                st.toast(answer["reason"])
+        if real and st.button("Use the pretend plant", width="stretch"):
+            answer = post("/play/true")
+            if answer and answer["ok"]:
+                st.rerun()
+            elif answer:
+                st.toast(answer["reason"])
     with right:
         st.metric("Pump", f"ON · {s['pump_seconds']:.0f} s" if s["pump_on"] else "off")
 
@@ -167,13 +184,13 @@ def live():
 live()
 
 
-def demo_sliders():
+def weather_sliders():
     s = get("/status")
     if s["source"] == "real":
         return
     with st.sidebar:
-        st.header("Demo weather")
-        st.caption("Only for the pretend Arduino. Change the world and watch what the AI and the safety rules do.")
+        st.header("Pretend weather")
+        st.caption("Change the pretend plant's world and watch what the AI and the safety rules do.")
         r = s["reading"] or {"soil": 640, "temp": 25, "hum": 55, "light": 450}
         soil = st.slider("Soil sensor (1009 dry air · 430 water)", 430, 1009, int(r["soil"]))
         temp = st.slider("Temperature °C", 0.0, 45.0, float(r["temp"]), 0.5)
@@ -182,7 +199,7 @@ def demo_sliders():
         broken = st.checkbox("Break the sensor", value=s["broken"])
         if st.button("Apply", type="primary", width="stretch"):
             post("/world", soil=soil, temp=temp, hum=hum, light=light, broken=str(broken).lower())
-            st.toast("The pretend Arduino changed its world.")
+            st.toast("The weather changed.")
 
 
-demo_sliders()
+weather_sliders()

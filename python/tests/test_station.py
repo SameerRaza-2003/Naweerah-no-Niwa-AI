@@ -427,3 +427,33 @@ def test_only_demo_waterings_are_short(demo, seconds):
         device.read_lines()
         assert now[0] - start < 12
     assert now[0] - start == pytest.approx(seconds, abs=0.15)
+
+
+def test_connect_finds_no_arduino():
+    rig = Rig()
+    rig.station.find_arduino = lambda: None
+    assert "No Arduino" in rig.station.connect_arduino()
+    assert rig.station.status()["source"] == "sim"
+
+
+def test_connect_refuses_a_busy_port():
+    rig = Rig()
+    rig.station.find_arduino = lambda: "COM3"
+    def busy(port):
+        raise OSError("access denied")
+    rig.station.try_port = busy
+    assert "Another program" in rig.station.connect_arduino()
+    assert rig.station.status()["source"] == "sim"
+
+
+def test_connect_moves_a_fake_start_to_the_real_arduino():
+    rig = Rig()
+    rig.station.set_auto(True)
+    rig.station.find_arduino = lambda: "COM3"
+    rig.station.try_port = lambda port: None
+    assert rig.station.connect_arduino() is None
+    status = rig.station.status()
+    assert status["source"] == "real" and status["port"] == "COM3"
+    assert status["auto"] is False and status["reading"] is None and status["demo"] is False
+    assert rig.station.connect_arduino() is None          # pressing it twice changes nothing
+

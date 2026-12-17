@@ -130,6 +130,12 @@ def create_app(device, db_path=DEFAULT_PATH, demo=False, play=False):
         problem = station().set_play(state)
         return {"ok": problem is None, "reason": problem}
 
+    @app.post("/connect")
+    def connect():
+        """Move to the real Arduino on USB."""
+        problem = station().connect_arduino()
+        return {"ok": problem is None, "reason": problem}
+
     @app.post("/world")
     def world(soil: int | None = Query(None, ge=0, le=1023), temp: float | None = Query(None, ge=-10, le=60),
               hum: float | None = Query(None, ge=0, le=100), light: int | None = Query(None, ge=0, le=1023),

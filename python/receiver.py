@@ -45,6 +45,12 @@ def is_possible(v) -> bool:
 ARDUINO_MAKERS = {0x2341, 0x2A03, 0x1A86, 0x0403}      # Arduino, and the USB chips on copies
 
 
+def try_port(port):
+    """Raises if another program (the Arduino IDE, the website's USB link) is holding the port."""
+    import serial
+    serial.Serial(port, 9600).close()
+
+
 def find_arduino():
     """The port name of a plugged-in Arduino, or None."""
     from serial.tools import list_ports
@@ -103,6 +109,7 @@ class Station:
     def __init__(self, device, db, demo=False, clock=time.time, publish=None):
         self.home, self.home_demo = device, demo    # the device this station was started for
         self.find_arduino, self.looked_at = find_arduino, 0.0
+        self.try_port = try_port
         self.db, self.clock = db, clock
         self.publish = publish or (lambda message: None)
         self.rice = RiceTree()
@@ -231,12 +238,31 @@ class Station:
             if on == self.playing or self.home.source == "sim":
                 return None
             if on and (self.control.online(self.clock()) or self.find_arduino()):
-                return "The real Arduino is plugged in. Unplug it to use demo mode"
+                return "The real Arduino is plugged in. Unplug it to use the pretend plant"
             self.device.close()
             if on:
                 self.use(FakeDevice(clock=self.clock, demo=True), demo=True)
             else:
                 self.use(self.home, self.home_demo)
+            self.publish({"type": "status", "status": self.status()})
+            return None
+
+    def connect_arduino(self):
+        """Move to the real Arduino on USB, even when started with --fake. Returns None, or why not."""
+        with self.lock:
+            if self.device.source == "real":
+                return None
+            port = self.find_arduino()
+            if port is None:
+                return "No Arduino found. Plug it in with the USB cable and try again"
+            try:
+                self.try_port(port)
+            except Exception:
+                return "Another program is using the Arduino. Close the Arduino IDE or the website, then try again"
+            self.device.close()
+            if self.home.source == "sim":
+                self.home, self.home_demo = SerialDevice(port), False
+            self.use(self.home, self.home_demo)
             self.publish({"type": "status", "status": self.status()})
             return None
 
@@ -336,5 +362,6 @@ class Station:
                 "cooldown_left": math.ceil(self.control.cooldown_left(now)),
                 "auto": self.auto, "demo": self.control.demo, "face": self.face,
                 "practice": self.practice, "can_switch_demo": self.home.source == "real",
+                "port": getattr(self.device, "port", None),
                 "broken": bool(getattr(self.device, "broken", False)),
             }

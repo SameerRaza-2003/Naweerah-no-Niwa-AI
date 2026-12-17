@@ -70,5 +70,7 @@ python python/api.py --fake          # pretend Arduino (leave out --fake for the
 streamlit run python/dashboard.py    # opens http://localhost:8501
 ```
 
-It shows the live readings, what the AI Advisor or the decision tree thinks and why, Water now, STOP, automatic watering, the last hour as charts, the diary, and demo weather sliders for the pretend Arduino.
+**Connect Arduino** at the top moves it to the real Arduino on USB, even when it was started with `--fake`. Close the Arduino IDE and the website's own Connect Arduino first, because only one program can use the port.
+
+It shows the live readings, what the AI Advisor or the decision tree thinks and why, Water now, STOP, automatic watering, the last hour as charts, the diary, and weather sliders for the pretend plant.
 
