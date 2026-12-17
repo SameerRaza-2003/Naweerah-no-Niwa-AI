@@ -37,6 +37,11 @@ def post(path, **params):
     return response.json()
 
 
+def note(text):
+    """A message that stays on the page for 20 seconds, instead of a pop-up that is easy to miss."""
+    st.session_state.note = (text, dt.datetime.now())
+
+
 def when(ts):
     moment = dt.datetime.fromtimestamp(ts)
     return moment.strftime("%H:%M:%S" if moment.date() == dt.date.today() else "%d %b %H:%M")
@@ -90,17 +95,23 @@ def live():
             st.error("The Arduino is not answering. Watering is blocked until it does.")
     with button:
         if not real and st.button("🔌 Connect Arduino", type="primary", width="stretch"):
-            answer = post("/connect")
+            with st.spinner("Looking for the Arduino..."):
+                answer = post("/connect")
             if answer and answer["ok"]:
+                note("Connected. The Arduino restarts when it is opened, so the first readings take a few seconds.")
                 st.rerun()
             elif answer:
-                st.toast(answer["reason"])
+                note(answer["reason"])
         if real and st.button("Use the pretend plant", width="stretch"):
             answer = post("/play/true")
             if answer and answer["ok"]:
+                st.session_state.pop("note", None)
                 st.rerun()
             elif answer:
-                st.toast(answer["reason"])
+                note(answer["reason"])
+    message = st.session_state.get("note")
+    if message and (dt.datetime.now() - message[1]).seconds < 20:
+        (st.success if message[0].startswith("Connected") else st.warning)(message[0])
     with right:
         st.metric("Pump", f"ON · {s['pump_seconds']:.0f} s" if s["pump_on"] else "off")
 
