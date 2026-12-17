@@ -2,7 +2,7 @@
 // Naweerah herself. The body is a free VRoid model (see public/models/CREDITS.md);
 // ears, tail, blush and watering can are added here.
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from "@pixiv/three-vrm";
-import { Html, useCursor } from "@react-three/drei";
+import { useCursor } from "@react-three/drei";
 import { createPortal, useFrame, useLoader } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -10,6 +10,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MOODS, MORPHS, type Morph } from "@/lib/moods";
 import { playPat } from "@/lib/sounds";
 import { currentFace, getState, pumping, setState } from "@/lib/station";
+import SafeBubble from "./SafeBubble";
 import Words from "./Words";
 import { PLANT_AT } from "./Plant";
 
@@ -265,7 +266,5 @@ export default function Naweerah({ calm, ready }: { calm: boolean; ready: boolea
 }
 
 function Bubble() {
-  return <Html center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
-    <div style={{ transform: "translateY(-50%)", paddingBottom: 12 }}><Words /></div>
-  </Html>;
+  return <SafeBubble><Words /></SafeBubble>;
 }

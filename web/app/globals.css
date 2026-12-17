@@ -31,6 +31,7 @@ h1, h2, h3, p { margin: 0; }
 .welcome { position: absolute; inset: 0; display: grid; align-items: end; justify-items: center; padding: 0 20px 24px; }
 .card { position: relative; width: min(600px, 100%); padding: 14px 34px 22px; text-align: center; background: var(--paper); border-radius: 20px; box-shadow: var(--lift); }
 .card h1 { font-size: 34px; line-height: 1.1; font-weight: 700; }
+.card > .story.short { display: none; }
 .card > p:not(.meaning) { margin: 10px 0 14px; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .card .meaning { font-size: 16px; }
 .corner { position: absolute; top: 16px; left: 20px; font-size: 12px; line-height: 1.4; text-align: left; color: var(--soft); }
@@ -266,7 +267,22 @@ td, th { padding: 4px 8px 4px 0; text-align: left; }
   .brand { column-gap: 10px; padding-left: 14px; padding-right: 14px; }
   .brand b { font-size: 16px; white-space: nowrap; }
   .brand .script { font-size: 24px; }
-  .thanks { max-width: 138px; translate: 0 36px; padding: 8px 10px; }
+  .thanks { max-width: 138px; padding: 8px 10px; }
   .thanks strong { font-size: 14px; }
   .thanks > span { font-size: 12px; }
+}
+
+/* phones: a short opening card, so Naweerah can be seen above it */
+@media (max-width: 480px) {
+  .welcome { padding: 0 12px 14px; }
+  .card { padding: 12px 18px 14px; border-radius: 18px; }
+  .card > .script { margin: 18px 0 0 !important; font-size: 28px !important; line-height: 1.6 !important; }
+  .card h1 { font-size: 26px; }
+  .card .meaning { font-size: 14px; }
+  .card > .what { margin-top: 6px !important; padding: 3px 12px; font-size: 13px !important; }
+  .card > .story { display: none; }
+  .card > .story.short { display: block; margin: 8px 0 12px !important; font-size: 13.5px !important; line-height: 1.45 !important; }
+  .begin { flex-wrap: nowrap; }
+  .begin button { flex: 1; padding: 11px 10px; font-size: 14px; }
+  .card small { margin-top: 8px; font-size: 12px; }
 }

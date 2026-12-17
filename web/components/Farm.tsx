@@ -64,7 +64,8 @@ export default function Farm() {
         <h1>Naweerah</h1>
         <p className="meaning">a name from Arabic, meaning <b>flower petal</b></p>
         <p className="what"><Sprout aria-hidden />AI Smart Irrigation</p>
-        <p>A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
+        <p className="story">A little north of Androon Lahore, where the rooftops end and the kites drift out over the fields, there is a small farm with one dearly loved flower. Naweerah watches its soil, its air and its light. Two small AI advisors help her decide when it is thirsty.</p>
+        <p className="story short">A small farm north of Androon Lahore, where two AI advisors help Naweerah care for one flower.</p>
         <div className="begin"><button className="primary" onClick={() => enter()} disabled={!awake}>{awake ? "Say hello" : "Waking her up"}</button>
           {ONLINE_DEMO && awake && <button className="second" onClick={() => enter(true)}>Show me around</button>}</div>
         <small>She speaks Japanese. You can mute her at any time.</small>

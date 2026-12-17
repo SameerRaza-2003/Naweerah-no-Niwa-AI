@@ -1,11 +1,12 @@
 "use client";
 // The subject plant: a potted flower, or potted rice, with a face that feels what the sensors feel.
-import { Html, useCursor } from "@react-three/drei";
+import { useCursor } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { currentFace, getState, pumping, useStation } from "@/lib/station";
 import { growth, makeBlade, makeEar } from "./RiceField";
+import SafeBubble from "./SafeBubble";
 import { PlantWords } from "./Words";
 
 export const PLANT_AT = new THREE.Vector3(0.78, 0, 0.1);
@@ -104,9 +105,7 @@ export default function Plant({ ready, onOpen, calm, rice }: { ready: boolean; o
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
       <mesh geometry={pot} castShadow receiveShadow><meshToonMaterial color={rice ? "#4fa9a6" : "#ee8f67"} side={THREE.DoubleSide} /></mesh>
       <mesh position-y={0.5} rotation-x={-Math.PI / 2} material={soilMat} receiveShadow><circleGeometry args={[0.345, 32]} /></mesh>
-      {ready && <Html center position={[0.12, 1.2, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
-        <div style={{ transform: "translateY(-50%)", paddingBottom: 12 }}><PlantWords /></div>
-      </Html>}
+      {ready && <SafeBubble position={[0.12, 1.2, 0]} avoid=".bubble:not(.thanks)"><PlantWords /></SafeBubble>}
       <PotFace face={face} calm={calm} />
       {rice > 0 ? <>
         <mesh ref={pool} position-y={0.5} rotation-x={-Math.PI / 2}><circleGeometry args={[0.34, 32]} /><meshBasicMaterial color="#bfe6ee" transparent opacity={0.62} /></mesh>

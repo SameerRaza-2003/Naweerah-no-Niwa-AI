@@ -85,7 +85,7 @@ function Lights() {
   return <>
     <hemisphereLight ref={fill} args={["#e8f6ff", "#b7dd9a", 1.4]} />
     <directionalLight ref={sun} position={[4, 7, 6]} color="#fff3dc" intensity={2.5} castShadow
-      shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}
+      shadow-mapSize={PHONE ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}
       shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-4} />
   </>;
 }
@@ -120,7 +120,9 @@ function Clouds({ calm }: { calm: boolean }) {
   </group>;
 }
 
-const BLADES = 26000, FLOWERS = 210;
+/** Small touch screens get a lighter farm: less grass and a smaller shadow map. */
+export const PHONE = typeof window !== "undefined" && window.matchMedia("(pointer: coarse) and (max-width: 900px)").matches;
+const BLADES = PHONE ? 15000 : 26000, FLOWERS = 210;
 
 function Meadow({ season, calm, rice }: { season: Season; calm: boolean; rice: boolean }) {
   const look = LOOK[season];
